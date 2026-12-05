@@ -31,3 +31,11 @@ dist/
 .idea/
 .vscode/
 *.log
+
+# AI
+.agents/**
+.claude/**
+
+# Generated run outputs
+results.json
+eval_results.csv
