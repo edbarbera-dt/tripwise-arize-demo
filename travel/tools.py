@@ -16,6 +16,7 @@ import httpx
 from langchain_core.tools import tool
 
 from travel import rag, serpapi
+from travel.tracing import external_call, record_output
 
 HTTP_TIMEOUT = 20
 
@@ -59,14 +60,14 @@ WMO_CODES = {
 
 
 def _geocode(city: str) -> dict | None:
-    r = httpx.get(
-        "https://geocoding-api.open-meteo.com/v1/search",
-        params={"name": city, "count": 1, "language": "en", "format": "json"},
-        timeout=HTTP_TIMEOUT,
-    )
-    r.raise_for_status()
-    results = r.json().get("results") or []
-    return results[0] if results else None
+    params = {"name": city, "count": 1, "language": "en", "format": "json"}
+    with external_call("Open-Meteo", "geocoding", params, billable=False) as span:
+        r = httpx.get("https://geocoding-api.open-meteo.com/v1/search", params=params, timeout=HTTP_TIMEOUT)
+        r.raise_for_status()
+        results = r.json().get("results") or []
+        place = results[0] if results else None
+        record_output(span, json.dumps(place), http_status=r.status_code, result_count=len(results))
+        return place
 
 
 @tool
@@ -91,11 +92,13 @@ def weather_forecast(city: str, start_date: str | None = None, end_date: str | N
         "forecast_days": 16,
     }
     try:
-        r = httpx.get("https://api.open-meteo.com/v1/forecast", params=params, timeout=HTTP_TIMEOUT)
-        r.raise_for_status()
+        with external_call("Open-Meteo", "forecast", params, billable=False) as span:
+            r = httpx.get("https://api.open-meteo.com/v1/forecast", params=params, timeout=HTTP_TIMEOUT)
+            r.raise_for_status()
+            d = r.json()["daily"]
+            record_output(span, json.dumps(d), http_status=r.status_code, result_count=len(d["time"]))
     except httpx.HTTPError as e:
         return json.dumps({"error": f"forecast failed: {e}"})
-    d = r.json()["daily"]
 
     days = [
         {"date": day, "summary": WMO_CODES.get(code, f"code {code}"), "max_c": hi, "min_c": lo, "rain_chance_pct": rain}
@@ -141,17 +144,31 @@ def _tavily_client():
     return TavilyClient(api_key=os.environ["TAVILY_API_KEY"])
 
 
-@lru_cache(maxsize=128)
-def _tavily_search(query: str, max_results: int) -> str:
-    """Cached per process: repeated queries (common across agents) cost no extra credits."""
-    res = _tavily_client().search(query=query, max_results=max_results, include_answer=True)
-    return json.dumps({
-        "answer": res.get("answer"),
-        "results": [
-            {"title": r["title"], "url": r["url"], "snippet": r.get("content", "")[:600]}
-            for r in res.get("results", [])
-        ],
-    })
+_tavily_cache: dict[tuple[str, int], str] = {}
+
+
+def _tavily_search(query: str, max_results: int, fallback_reason: str | None = None) -> str:
+    """Cached per process: repeated queries (common across agents) cost no extra credits.
+    Cache hits still get a span (external.cache_hit=true, billable=false)."""
+    key = (query, max_results)
+    cached = key in _tavily_cache
+    inputs = {"query": query, "max_results": max_results}
+    with external_call("Tavily", "search", inputs, billable=not cached) as span:
+        if not cached:
+            res = _tavily_client().search(query=query, max_results=max_results, include_answer=True)
+            _tavily_cache[key] = json.dumps({
+                "answer": res.get("answer"),
+                "results": [
+                    {"title": r["title"], "url": r["url"], "snippet": r.get("content", "")[:600]}
+                    for r in res.get("results", [])
+                ],
+            })
+        out = _tavily_cache[key]
+        record_output(
+            span, out, cache_hit=cached, result_count=len(json.loads(out)["results"]),
+            fallback_for="SerpAPI" if fallback_reason else None, fallback_reason=fallback_reason,
+        )
+        return out
 
 
 # ------------------------------------------------- flights + hotels ---------
@@ -159,7 +176,7 @@ def _tavily_fallback(query: str, reason: str) -> str:
     if not os.environ.get("TAVILY_API_KEY"):
         return json.dumps({"error": f"live search unavailable ({reason}; no TAVILY_API_KEY for fallback)."})
     try:
-        out = json.loads(_tavily_search(query, 5))
+        out = json.loads(_tavily_search(query, 5, fallback_reason=reason))
     except Exception as e:
         return json.dumps({"error": f"live search unavailable ({reason}); Tavily fallback failed: {e}"})
     return json.dumps({

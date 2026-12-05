@@ -6,9 +6,12 @@ SerpAPI's Account API (free, does not use quota) how many searches are left; a 4
 callers (travel.tools) fall back to Tavily for the rest of the process.
 """
 
+import json
 import os
 
 import httpx
+
+from travel.tracing import external_call, record_output
 
 SEARCH_URL = "https://serpapi.com/search.json"
 ACCOUNT_URL = "https://serpapi.com/account.json"
@@ -36,9 +39,13 @@ def _check_quota() -> None:
         return
     _quota_checked = True
     try:
-        r = httpx.get(ACCOUNT_URL, params={"api_key": _key()}, timeout=20)
-        r.raise_for_status()
-        if r.json().get("total_searches_left", 1) <= 0:
+        with external_call("SerpAPI", "account", {}, billable=False) as span:
+            r = httpx.get(ACCOUNT_URL, params={"api_key": _key()}, timeout=20)
+            r.raise_for_status()
+            left = r.json().get("total_searches_left", 1)
+            record_output(span, json.dumps({"total_searches_left": left}), http_status=r.status_code,
+                          searches_left=left)
+        if left <= 0:
             _exhausted_reason = "monthly SerpAPI search quota used up"
     except httpx.HTTPError:
         pass  # can't tell; try the search and let it fail if it must
@@ -51,15 +58,24 @@ def search(params: dict) -> dict:
     _check_quota()
     if _exhausted_reason:
         raise SerpApiUnavailable(_exhausted_reason)
-    try:
-        r = httpx.get(SEARCH_URL, params={**params, "api_key": key, "hl": "en", "gl": "uk"}, timeout=TIMEOUT)
-    except httpx.HTTPError as e:
-        raise SerpApiUnavailable(f"SerpAPI request failed: {e}") from e
-    data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
-    error = data.get("error") or (None if r.is_success else f"HTTP {r.status_code}")
-    if r.status_code == 429 or (error and "run out of searches" in error.lower()):
-        _exhausted_reason = "monthly SerpAPI search quota used up"
-        raise SerpApiUnavailable(_exhausted_reason)
-    if error:
-        raise SerpApiUnavailable(f"SerpAPI error: {error}")
-    return data
+    query = {**params, "hl": "en", "gl": "uk"}
+    with external_call("SerpAPI", params.get("engine", "search"), query, billable=True) as span:
+        try:
+            r = httpx.get(SEARCH_URL, params={**query, "api_key": key}, timeout=TIMEOUT)
+        except httpx.HTTPError as e:
+            raise SerpApiUnavailable(f"SerpAPI request failed: {e}") from e
+        data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+        error = data.get("error") or (None if r.is_success else f"HTTP {r.status_code}")
+        if r.status_code == 429 or (error and "run out of searches" in error.lower()):
+            _exhausted_reason = "monthly SerpAPI search quota used up"
+            span.set_attribute("external.quota_exhausted", True)
+            raise SerpApiUnavailable(_exhausted_reason)
+        if error:
+            raise SerpApiUnavailable(f"SerpAPI error: {error}")
+        results = data.get("properties") or (data.get("best_flights") or []) + (data.get("other_flights") or [])
+        record_output(
+            span, json.dumps({"search_metadata": data.get("search_metadata"), "result_count": len(results)}),
+            http_status=r.status_code, result_count=len(results),
+            serpapi_search_id=(data.get("search_metadata") or {}).get("id"),
+        )
+        return data

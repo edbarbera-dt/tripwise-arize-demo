@@ -28,6 +28,11 @@ travel_planner (supervisor, LangGraph)
   capped at 2 searches and identical queries are cached per process (~4-5 searches per plan).
 - **Tracing:** Arize AX (EU endpoint) through `openinference-instrumentation-langchain`.
   Optional: the app runs untraced if the Arize keys are missing.
+  Every third-party API call (Tavily, SerpAPI, Open-Meteo) gets its own child span under the
+  calling tool, named e.g. `SerpAPI google_flights`, with tag `external-api` and attributes
+  `external.service`, `external.operation`, `external.billable`, `external.cache_hit`,
+  `external.result_count`, `external.fallback_for` / `external.fallback_reason`,
+  `external.quota_exhausted`. Filter in Arize on `attributes.external.service` or the tag.
 
 ## Setup
 
