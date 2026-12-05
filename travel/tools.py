@@ -32,15 +32,24 @@ def city_guide_search(city: str, query: str, categories: list[str] | None = None
         categories: Optional interest filter, any of: Wellness, Food, Activities, Culture,
             Nightlife, Outdoors.
     """
-    # invoke() inside a tool inherits the tool's run context, so the RETRIEVER span nests
-    # under this TOOL span in the trace.
-    docs = rag.CityGuideRetriever(city=city, categories=categories, k=6).invoke(query)
-    if not docs:
+    match = next((c for c in rag.known_cities() if c.lower() == city.strip().lower()), None)
+    if match is None:
+        # Not covered: skip retrieval entirely so uncovered cities don't show up as empty
+        # (and falsely "irrelevant") RETRIEVER spans.
         return json.dumps({
             "results": [],
             "note": f"No guide entries for '{city}'. Cities covered: {', '.join(rag.known_cities())}. "
                     "Use web_search instead for this city.",
         })
+    cats = [c for c in (categories or []) if c in rag.CATEGORIES]
+    # invoke() inside a tool inherits the tool's run context, so the RETRIEVER span nests
+    # under this TOOL span. The retriever's metadata lands on that span as
+    # attributes.metadata.search_city / search_categories, for evals and filtering.
+    retriever = rag.CityGuideRetriever(
+        city=match, categories=cats, k=6,
+        metadata={"search_city": match, "search_categories": ", ".join(cats) or "any"},
+    )
+    docs = retriever.invoke(query)
     return json.dumps({"results": [
         {"name": m["name"], "category": m["category"], "area": m["area"], "budget": m["budget"],
          "details": d.page_content, "relevance": m["score"]}

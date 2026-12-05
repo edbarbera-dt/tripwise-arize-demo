@@ -33,6 +33,12 @@ travel_planner (supervisor, LangGraph)
   `external.service`, `external.operation`, `external.billable`, `external.cache_hit`,
   `external.result_count`, `external.fallback_for` / `external.fallback_reason`,
   `external.quota_exhausted`. Filter in Arize on `attributes.external.service` or the tag.
+  Every span inside a specialist carries `metadata.traveller_message` (the traveller's own words).
+  RAG `RETRIEVER` spans also carry `metadata.search_city` / `metadata.search_categories`; cities
+  outside the guide skip retrieval, so every RETRIEVER span is a real search.
+- **Evals (Arize AX):** `City Guide RAG Relevance` LLM-as-judge on RETRIEVER spans (continuous):
+  `relevant` if at least one retrieved entry delivers the query's specific topic without clashing
+  with the traveller's constraints.
 
 ## Setup
 

@@ -15,6 +15,7 @@ from collections.abc import Iterator
 from datetime import date
 
 from langchain.agents import create_agent
+from langchain.tools import ToolRuntime
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
@@ -103,8 +104,16 @@ def _as_tool(name: str, description: str):
     agent = _specialist(name)
 
     @tool(f"ask_{name}", description=description)
-    def ask(request: str) -> str:
-        result = agent.invoke({"messages": [HumanMessage(request)]})
+    def ask(request: str, runtime: ToolRuntime) -> str:
+        # Pass the traveller's own words down as run metadata: every span inside the
+        # specialist (incl. RAG retrieval) then carries attributes.metadata.traveller_message,
+        # which evals use to judge relevance against what the traveller actually asked.
+        traveller = next(
+            (m.text for m in reversed(runtime.state["messages"]) if isinstance(m, HumanMessage)), ""
+        )
+        result = agent.with_config(metadata={"traveller_message": traveller}).invoke(
+            {"messages": [HumanMessage(request)]}
+        )
         return result["messages"][-1].text or f"{name} returned no answer."
 
     return ask
