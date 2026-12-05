@@ -1,5 +1,14 @@
-openai
+# Orchestration
+langgraph
+langchain
+langchain-openai
+# Local RAG (ChromaDB with built-in ONNX MiniLM embeddings)
+chromadb
+# Web search + HTTP tools
+tavily-python
+httpx
+# UI
+streamlit
+# Arize AX tracing
 arize-otel
-arize
-openinference-instrumentation-openai
-pandas
+openinference-instrumentation-langchain

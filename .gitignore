@@ -39,3 +39,6 @@ dist/
 # Generated run outputs
 results.json
 eval_results.csv
+
+# Local RAG index (rebuild with: python -m travel.rag)
+.chroma/
