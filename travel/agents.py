@@ -4,7 +4,7 @@
     ├── weather_agent     -> weather_forecast (Open-Meteo)
     ├── transport_agent   -> web_search (Tavily)
     ├── travel_advisor    -> city_guide_search (ChromaDB RAG), web_search
-    └── bookings_agent    -> web_search (flights + accommodation, indicative only)
+    └── bookings_agent    -> flight_search, hotel_search (SerpAPI, Tavily fallback)
 
 Pattern: "agents as tools" (LangGraph supervisor). Each specialist is its own LangGraph
 agent with its own prompt and tools; the supervisor sees each one as a single tool, decides
@@ -21,13 +21,14 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from travel import rag
 from travel.config import get_llm
-from travel.tools import city_guide_search, weather_forecast, web_search
+from travel.tools import city_guide_search, flight_search, hotel_search, weather_forecast, web_search
 
 SPECIALIST_RULES = (
     "You are a specialist working for a lead travel planner, not talking to the traveller. "
     "Use your tools, then reply with a concise factual brief (bullets, under 200 words). "
     "Never invent prices, times or bookings: if a tool gives no data, say so. "
-    "Cite source URLs from web results where you used them. Today is {today}."
+    "web_search costs credits: use at most 2 searches, each specific and different, then answer. "
+    "List the source URLs you relied on at the end of your brief. Today is {today}."
 )
 
 PROMPTS = {
@@ -50,10 +51,12 @@ PROMPTS = {
         "Mark which suggestions come from the guide vs the web. "
     ),
     "bookings_agent": (
-        "You are the flights and accommodation specialist. Use web_search to find indicative "
-        "flight routes/airlines and suitable neighbourhoods/hotels for the traveller's budget. "
-        "You cannot book or check live availability: present options with source links and say "
-        "prices are indicative and must be checked. "
+        "You are the flights and accommodation specialist. Use flight_search (IATA airport "
+        "codes; list all main airports for multi-airport cities, e.g. LHR,LGW,STN,LTN for London) "
+        "and hotel_search with the traveller's dates and budget. Call each at most once unless "
+        "the first call errors. Summarise the 3 best flight options (airline, times, stops, price) "
+        "and 3-4 stays that fit the budget (name, area, nightly price, rating). Say whether data "
+        "is live (SerpAPI) or a web-search fallback. You cannot book: prices are point-in-time. "
     ),
 }
 
@@ -61,7 +64,7 @@ TOOLS = {
     "weather_agent": [weather_forecast],
     "transport_agent": [web_search],
     "travel_advisor": [city_guide_search, web_search],
-    "bookings_agent": [web_search],
+    "bookings_agent": [flight_search, hotel_search],
 }
 
 SUPERVISOR_PROMPT = (
@@ -70,7 +73,7 @@ SUPERVISOR_PROMPT = (
     "- ask_weather_agent: forecast and packing advice\n"
     "- ask_transport_agent: getting there and getting around\n"
     "- ask_travel_advisor: things to do by interest (has a curated guide for {cities})\n"
-    "- ask_bookings_agent: indicative flights and places to stay\n\n"
+    "- ask_bookings_agent: live flight options and places to stay\n\n"
     "Process:\n"
     "1. Work out destination, dates/length, origin, interests and budget from the conversation. "
     "If the destination is missing, ask for it before calling tools. Otherwise assume sensible "
@@ -82,7 +85,8 @@ SUPERVISOR_PROMPT = (
     "3. Write the final answer for the traveller in Markdown: short overview, day-by-day plan "
     "that fits the weather (outdoor on dry days), getting around, flights/stay if requested, "
     "and practical tips. Keep facts from specialist briefs; do not add prices or bookings "
-    "they did not provide. Today is {today}."
+    "they did not provide. End with a short 'Sources' list of the URLs the specialists cited "
+    "(omit it if they cited none). Today is {today}."
 )
 
 
@@ -111,7 +115,7 @@ def build_planner(checkpointer=None):
         _as_tool("weather_agent", "Ask the weather specialist. Input: city and travel dates."),
         _as_tool("transport_agent", "Ask the transport specialist. Input: origin (if known), destination, dates."),
         _as_tool("travel_advisor", "Ask the local advisor for things to do. Input: city, days, interests, budget."),
-        _as_tool("bookings_agent", "Ask for indicative flights and accommodation. Input: origin, destination, dates, travellers, budget."),
+        _as_tool("bookings_agent", "Ask for flight options and accommodation with prices. Input: origin, destination, dates, travellers, budget."),
     ]
     prompt = SUPERVISOR_PROMPT.format(cities=", ".join(rag.known_cities()), today=date.today().isoformat())
     return create_agent(

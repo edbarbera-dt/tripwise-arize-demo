@@ -3,16 +3,19 @@
 - city_guide_search: local ChromaDB RAG over curated city guides
 - weather_forecast:  Open-Meteo (free, no API key)
 - web_search:        Tavily (needs TAVILY_API_KEY; degrades gracefully without it)
+- flight_search:     SerpAPI Google Flights, falls back to Tavily (quota used up / error)
+- hotel_search:      SerpAPI Google Hotels, falls back to Tavily (quota used up / error)
 """
 
 import json
 import os
 from datetime import date
+from functools import lru_cache
 
 import httpx
 from langchain_core.tools import tool
 
-from travel import rag
+from travel import rag, serpapi
 
 HTTP_TIMEOUT = 20
 
@@ -122,22 +125,181 @@ def web_search(query: str, max_results: int = 5) -> str:
         query: Search query. Include the city and dates where relevant.
         max_results: Number of results (1-8).
     """
-    key = os.environ.get("TAVILY_API_KEY")
-    if not key:
+    if not os.environ.get("TAVILY_API_KEY"):
         return json.dumps({"error": "web search unavailable (TAVILY_API_KEY not set). "
                                     "Answer from general knowledge and say it is unverified."})
-    from tavily import TavilyClient
-
     try:
-        res = TavilyClient(api_key=key).search(
-            query=query, max_results=max(1, min(max_results, 8)), include_answer=True,
-        )
+        return _tavily_search(query.strip(), max(1, min(max_results, 8)))
     except Exception as e:  # network / quota errors should not crash the agent
         return json.dumps({"error": f"web search failed: {e}"})
+
+
+@lru_cache(maxsize=1)
+def _tavily_client():
+    from tavily import TavilyClient
+
+    return TavilyClient(api_key=os.environ["TAVILY_API_KEY"])
+
+
+@lru_cache(maxsize=128)
+def _tavily_search(query: str, max_results: int) -> str:
+    """Cached per process: repeated queries (common across agents) cost no extra credits."""
+    res = _tavily_client().search(query=query, max_results=max_results, include_answer=True)
     return json.dumps({
         "answer": res.get("answer"),
         "results": [
             {"title": r["title"], "url": r["url"], "snippet": r.get("content", "")[:600]}
             for r in res.get("results", [])
+        ],
+    })
+
+
+# ------------------------------------------------- flights + hotels ---------
+def _tavily_fallback(query: str, reason: str) -> str:
+    if not os.environ.get("TAVILY_API_KEY"):
+        return json.dumps({"error": f"live search unavailable ({reason}; no TAVILY_API_KEY for fallback)."})
+    try:
+        out = json.loads(_tavily_search(query, 5))
+    except Exception as e:
+        return json.dumps({"error": f"live search unavailable ({reason}); Tavily fallback failed: {e}"})
+    return json.dumps({
+        "source": "tavily web search (fallback)",
+        "fallback_reason": reason,
+        "note": "Web results, not live fares/rates: treat any prices as indicative.",
+        **out,
+    })
+
+
+@tool
+def flight_search(
+    origin_airports: str,
+    destination_airports: str,
+    outbound_date: str,
+    return_date: str | None = None,
+    adults: int = 1,
+    currency: str = "GBP",
+) -> str:
+    """Search live flight options and prices (Google Flights via SerpAPI).
+
+    Args:
+        origin_airports: IATA airport code(s), comma-separated, e.g. "LHR,LGW,STN" for London.
+        destination_airports: IATA airport code(s), comma-separated, e.g. "LIS".
+        outbound_date: Departure date, YYYY-MM-DD (must be in the future).
+        return_date: Return date YYYY-MM-DD for a round trip; omit for one way.
+        adults: Number of adult passengers.
+        currency: Price currency code, e.g. GBP, EUR, USD.
+    """
+    params = {
+        "engine": "google_flights",
+        "departure_id": origin_airports.replace(" ", "").upper(),
+        "arrival_id": destination_airports.replace(" ", "").upper(),
+        "outbound_date": outbound_date,
+        "type": 1 if return_date else 2,
+        "adults": adults,
+        "currency": currency.upper(),
+    }
+    if return_date:
+        params["return_date"] = return_date
+    try:
+        data = serpapi.search(params)
+    except serpapi.SerpApiUnavailable as e:
+        trip = f"return {return_date}" if return_date else "one way"
+        return _tavily_fallback(
+            f"flights {origin_airports} to {destination_airports} {outbound_date} {trip} airlines prices", str(e)
+        )
+
+    options = (data.get("best_flights") or []) + (data.get("other_flights") or [])
+    insights = data.get("price_insights") or {}
+    return json.dumps({
+        "source": "Google Flights via SerpAPI (live)",
+        "currency": currency.upper(),
+        "price_basis": "round trip per search, outbound legs shown" if return_date else "one way",
+        "price_insights": {k: insights.get(k) for k in ("lowest_price", "price_level", "typical_price_range")},
+        "search_url": data.get("search_metadata", {}).get("google_flights_url"),
+        "options": [
+            {
+                "price": o.get("price"),
+                "total_minutes": o.get("total_duration"),
+                "stops": len(o.get("flights", [])) - 1,
+                "layovers": [l.get("id") for l in o.get("layovers", [])],
+                "legs": [
+                    {
+                        "airline": f.get("airline"),
+                        "flight": f.get("flight_number"),
+                        "from": f.get("departure_airport", {}).get("id"),
+                        "depart": f.get("departure_airport", {}).get("time"),
+                        "to": f.get("arrival_airport", {}).get("id"),
+                        "arrive": f.get("arrival_airport", {}).get("time"),
+                    }
+                    for f in o.get("flights", [])
+                ],
+            }
+            for o in options[:5]
+        ],
+    })
+
+
+HOTEL_SORT = {"relevance": None, "lowest_price": 3, "highest_rating": 8}
+
+
+@tool
+def hotel_search(
+    location: str,
+    check_in_date: str,
+    check_out_date: str,
+    adults: int = 1,
+    max_price_per_night: int | None = None,
+    sort_by: str = "relevance",
+    currency: str = "GBP",
+) -> str:
+    """Search live hotel and rental availability and prices (Google Hotels via SerpAPI).
+
+    Args:
+        location: City or neighbourhood, e.g. "Lisbon" or "Alfama, Lisbon".
+        check_in_date: YYYY-MM-DD.
+        check_out_date: YYYY-MM-DD.
+        adults: Number of adult guests.
+        max_price_per_night: Optional nightly price cap in the chosen currency.
+        sort_by: "relevance", "lowest_price" or "highest_rating".
+        currency: Price currency code, e.g. GBP, EUR, USD.
+    """
+    params = {
+        "engine": "google_hotels",
+        "q": f"hotels in {location}",
+        "check_in_date": check_in_date,
+        "check_out_date": check_out_date,
+        "adults": adults,
+        "currency": currency.upper(),
+    }
+    if max_price_per_night:
+        params["max_price"] = max_price_per_night
+    if HOTEL_SORT.get(sort_by):
+        params["sort_by"] = HOTEL_SORT[sort_by]
+    try:
+        data = serpapi.search(params)
+    except serpapi.SerpApiUnavailable as e:
+        cap = f" under {max_price_per_night} {currency} per night" if max_price_per_night else ""
+        return _tavily_fallback(
+            f"best hotels in {location}{cap} {check_in_date} to {check_out_date} prices", str(e)
+        )
+
+    return json.dumps({
+        "source": "Google Hotels via SerpAPI (live)",
+        "currency": currency.upper(),
+        "search_url": data.get("search_metadata", {}).get("google_hotels_url"),
+        "properties": [
+            {
+                "name": p.get("name"),
+                "type": p.get("type"),
+                "per_night": (p.get("rate_per_night") or {}).get("extracted_lowest"),
+                "total_stay": (p.get("total_rate") or {}).get("extracted_lowest"),
+                "rating": p.get("overall_rating"),
+                "reviews": p.get("reviews"),
+                "stars": p.get("extracted_hotel_class"),
+                "location_rating": p.get("location_rating"),
+                "nearby": [n.get("name") for n in (p.get("nearby_places") or [])[:2]],
+                "link": p.get("link"),
+            }
+            for p in (data.get("properties") or [])[:6]
         ],
     })
