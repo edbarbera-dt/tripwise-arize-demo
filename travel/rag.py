@@ -12,6 +12,9 @@ import sys
 
 import chromadb
 from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
+from langchain_core.callbacks import CallbackManagerForRetrieverRun
+from langchain_core.documents import Document
+from langchain_core.retrievers import BaseRetriever
 
 from travel.config import ROOT
 
@@ -81,6 +84,29 @@ def search(query: str, city: str | None = None, categories: list[str] | None = N
         {"id": i, "text": d, "score": round(1 - dist, 3), **m}
         for i, d, dist, m in zip(res["ids"][0], res["documents"][0], res["distances"][0], res["metadatas"][0])
     ]
+
+
+class CityGuideRetriever(BaseRetriever):
+    """LangChain retriever over the city guide collection.
+
+    Going through BaseRetriever (rather than calling Chroma directly) is what makes the
+    OpenInference LangChain instrumentor emit a RETRIEVER span with retrieval.documents
+    (id, content, metadata incl. score) in Arize AX.
+    """
+
+    city: str | None = None
+    categories: list[str] | None = None
+    k: int = 6
+
+    def _get_relevant_documents(self, query: str, *, run_manager: CallbackManagerForRetrieverRun) -> list[Document]:
+        return [
+            Document(
+                id=h["id"],
+                page_content=h["text"],
+                metadata={k: h[k] for k in ("city", "category", "name", "area", "budget", "score")},
+            )
+            for h in search(query, city=self.city, categories=self.categories, k=self.k)
+        ]
 
 
 if __name__ == "__main__":

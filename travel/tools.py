@@ -28,17 +28,20 @@ def city_guide_search(city: str, query: str, categories: list[str] | None = None
         categories: Optional interest filter, any of: Wellness, Food, Activities, Culture,
             Nightlife, Outdoors.
     """
-    hits = rag.search(query, city=city, categories=categories, k=6)
-    if not hits:
+    # invoke() inside a tool inherits the tool's run context, so the RETRIEVER span nests
+    # under this TOOL span in the trace.
+    docs = rag.CityGuideRetriever(city=city, categories=categories, k=6).invoke(query)
+    if not docs:
         return json.dumps({
             "results": [],
             "note": f"No guide entries for '{city}'. Cities covered: {', '.join(rag.known_cities())}. "
                     "Use web_search instead for this city.",
         })
     return json.dumps({"results": [
-        {"name": h["name"], "category": h["category"], "area": h["area"], "budget": h["budget"],
-         "details": h["text"], "relevance": h["score"]}
-        for h in hits
+        {"name": m["name"], "category": m["category"], "area": m["area"], "budget": m["budget"],
+         "details": d.page_content, "relevance": m["score"]}
+        for d in docs
+        for m in [d.metadata]
     ]})
 
 
