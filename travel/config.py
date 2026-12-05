@@ -1,11 +1,13 @@
 """Env loading and the shared chat-model factory.
 
 Every agent gets its model from get_llm(), so swapping provider is a one-place change.
-Today: Vercel AI Gateway (OpenAI-compatible). Next: Azure AI Foundry (see the commented
-block in get_llm and the matching vars in .env.example).
+Pick the provider with LLM_PROVIDER in .env:
+  azure   Azure AI Foundry deployment (OpenAI-compatible v1 endpoint)
+  vercel  Vercel AI Gateway, nvidia/nemotron-3.5-lightning-free (previous default)
 """
 
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -14,15 +16,27 @@ from langchain_openai import ChatOpenAI
 ROOT = Path(__file__).resolve().parent.parent
 PROJECT_NAME = "travel-planner"
 
-# --- Current provider: Vercel AI Gateway --------------------------------------
-MODEL = "nvidia/nemotron-3.5-lightning-free"
+# --- Vercel AI Gateway ---------------------------------------------------------
+VERCEL_MODEL = "nvidia/nemotron-3.5-lightning-free"
 GATEWAY_BASE_URL = "https://ai-gateway.vercel.sh/v1"
 
-# --- Next provider: Azure AI Foundry (not active yet) -------------------------
-# Foundry exposes an OpenAI-compatible v1 endpoint, so ChatOpenAI works unchanged:
-#   AZURE_AI_FOUNDRY_ENDPOINT    = https://<resource>.services.ai.azure.com/openai/v1
-#   AZURE_AI_FOUNDRY_API_KEY     = <key from the Foundry portal>
-#   AZURE_AI_FOUNDRY_DEPLOYMENT  = <your model deployment name, e.g. gpt-4.1-mini>
+# --- Azure AI Foundry ----------------------------------------------------------
+#   AZURE_AI_FOUNDRY_ENDPOINT    project endpoint (https://<resource>.services.ai.azure.com/api/projects/<project>)
+#                                or the OpenAI v1 endpoint (https://<resource>.services.ai.azure.com/openai/v1)
+#   AZURE_AI_FOUNDRY_API_KEY     key from the Foundry portal
+#   AZURE_AI_FOUNDRY_DEPLOYMENT  model deployment name, e.g. gpt-4.1-mini
+
+
+def azure_base_url(endpoint: str) -> str:
+    """Map any Foundry/Azure OpenAI endpoint form to its OpenAI-compatible v1 base URL.
+
+    A project endpoint (.../api/projects/<name>) is for the Foundry Agents/projects SDK;
+    chat completions for the resource live at <resource host>/openai/v1.
+    """
+    m = re.match(r"(https://[^/]+)", endpoint.strip())
+    if not m:
+        raise SystemExit("AZURE_AI_FOUNDRY_ENDPOINT is not an https URL")
+    return f"{m.group(1)}/openai/v1"
 
 
 def load_env() -> None:
@@ -43,25 +57,31 @@ def require_env(*names: str) -> None:
         raise SystemExit(f"Missing in .env: {', '.join(missing)}")
 
 
+def provider() -> str:
+    load_env()
+    return os.environ.get("LLM_PROVIDER", "vercel").strip().lower()
+
+
+def model_name() -> str:
+    return os.environ.get("AZURE_AI_FOUNDRY_DEPLOYMENT", "") if provider() == "azure" else VERCEL_MODEL
+
+
 @lru_cache(maxsize=1)
 def get_llm() -> ChatOpenAI:
-    load_env()
+    if provider() == "azure":
+        require_env("AZURE_AI_FOUNDRY_ENDPOINT", "AZURE_AI_FOUNDRY_API_KEY", "AZURE_AI_FOUNDRY_DEPLOYMENT")
+        return ChatOpenAI(
+            model=os.environ["AZURE_AI_FOUNDRY_DEPLOYMENT"],
+            base_url=azure_base_url(os.environ["AZURE_AI_FOUNDRY_ENDPOINT"]),
+            api_key=os.environ["AZURE_AI_FOUNDRY_API_KEY"],
+            max_tokens=4000,
+            timeout=120,
+            max_retries=3,
+        )
 
-    # --- Azure AI Foundry: uncomment this block (and comment out the Vercel block) ---
-    # require_env("AZURE_AI_FOUNDRY_ENDPOINT", "AZURE_AI_FOUNDRY_API_KEY", "AZURE_AI_FOUNDRY_DEPLOYMENT")
-    # return ChatOpenAI(
-    #     model=os.environ["AZURE_AI_FOUNDRY_DEPLOYMENT"],
-    #     base_url=os.environ["AZURE_AI_FOUNDRY_ENDPOINT"],
-    #     api_key=os.environ["AZURE_AI_FOUNDRY_API_KEY"],
-    #     max_tokens=4000,
-    #     timeout=180,
-    #     max_retries=3,
-    # )
-
-    # --- Vercel AI Gateway (current) ---
     require_env("VERCEL_AI_GATEWAY_API_KEY")
     return ChatOpenAI(
-        model=MODEL,
+        model=VERCEL_MODEL,
         base_url=GATEWAY_BASE_URL,
         api_key=os.environ["VERCEL_AI_GATEWAY_API_KEY"],
         # nemotron spends many tokens on reasoning before answering; leave headroom.
