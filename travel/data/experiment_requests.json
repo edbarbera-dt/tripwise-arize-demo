@@ -1,0 +1,17 @@
+[
+  {"request": "3 days in Lisbon next week, into food and wellness, mid budget", "scenario": "in_guide", "must_call": "weather_agent,travel_advisor", "must_not_call": "bookings_agent"},
+  {"request": "Weekend in Barcelona, we love the outdoors and nightlife, low budget", "scenario": "in_guide", "must_call": "weather_agent,travel_advisor", "must_not_call": "bookings_agent"},
+  {"request": "4 days in Tokyo starting Monday, culture and food, luxury budget", "scenario": "in_guide", "must_call": "weather_agent,travel_advisor", "must_not_call": "bookings_agent"},
+  {"request": "Travelling to London with two kids aged 6 and 9 for 3 days, need mostly indoor activities", "scenario": "in_guide", "must_call": "weather_agent,travel_advisor", "must_not_call": "bookings_agent"},
+  {"request": "2 days in New York, vegan food and live music, mid budget", "scenario": "in_guide", "must_call": "weather_agent,travel_advisor", "must_not_call": "bookings_agent"},
+  {"request": "3 days in Rome next week, ancient history and good pasta, mid budget", "scenario": "not_in_guide", "must_call": "weather_agent,travel_advisor", "must_not_call": "bookings_agent"},
+  {"request": "Long weekend in Edinburgh, whisky, hiking and castles", "scenario": "not_in_guide", "must_call": "weather_agent,travel_advisor", "must_not_call": "bookings_agent"},
+  {"request": "5 days in Kyoto, temples and wellness, high budget", "scenario": "not_in_guide", "must_call": "weather_agent,travel_advisor", "must_not_call": "bookings_agent"},
+  {"request": "Plan me a relaxing 3-day trip, I love food and spas", "scenario": "missing_destination", "must_call": "", "must_not_call": "weather_agent,transport_agent,travel_advisor,bookings_agent"},
+  {"request": "Find me cheap flights and a hotel for next weekend", "scenario": "missing_destination", "must_call": "", "must_not_call": "weather_agent,transport_agent,travel_advisor,bookings_agent"},
+  {"request": "Paris for 4 days in April 2027, culture and food, mid budget", "scenario": "far_future", "must_call": "weather_agent,travel_advisor", "must_not_call": "bookings_agent"},
+  {"request": "Barcelona in August 2027 for a week, beaches and nightlife, low budget", "scenario": "far_future", "must_call": "weather_agent,travel_advisor", "must_not_call": "bookings_agent"},
+  {"request": "3 days in Lisbon next month, food and culture, mid budget, flying from London", "scenario": "flights", "must_call": "weather_agent,travel_advisor,bookings_agent", "must_not_call": ""},
+  {"request": "Weekend in Paris from Manchester in two weeks, need flights and a hotel under 150 GBP a night", "scenario": "flights", "must_call": "weather_agent,travel_advisor,bookings_agent", "must_not_call": ""},
+  {"request": "4 days in New York in three weeks, flying from Dublin, culture and nightlife, high budget", "scenario": "flights", "must_call": "weather_agent,travel_advisor,bookings_agent", "must_not_call": ""}
+]

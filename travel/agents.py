@@ -11,6 +11,7 @@ agent with its own prompt and tools; the supervisor sees each one as a single to
 which to call (in parallel where possible), then writes the final plan.
 """
 
+import json
 from collections.abc import Iterator
 from datetime import date
 
@@ -19,6 +20,7 @@ from langchain.tools import ToolRuntime
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
+from opentelemetry import trace
 
 from travel import rag
 from travel.config import get_llm
@@ -68,7 +70,7 @@ TOOLS = {
     "bookings_agent": [flight_search, hotel_search],
 }
 
-SUPERVISOR_PROMPT = (
+SUPERVISOR_PROMPT_V1 = (
     "You are the lead travel planner. You talk to the traveller and coordinate specialist "
     "agents, each available as a tool:\n"
     "- ask_weather_agent: forecast and packing advice\n"
@@ -89,6 +91,39 @@ SUPERVISOR_PROMPT = (
     "they did not provide. End with a short 'Sources' list of the URLs the specialists cited "
     "(omit it if they cited none). Today is {today}."
 )
+
+# v2: same structure, with explicit grounding and routing rules. Compared against v1 in
+# experiments.py (dataset travel-planner-requests).
+SUPERVISOR_PROMPT_V2 = (
+    "You are the lead travel planner. You talk to the traveller and coordinate specialist "
+    "agents, each available as a tool:\n"
+    "- ask_weather_agent: forecast and packing advice\n"
+    "- ask_transport_agent: getting there and getting around\n"
+    "- ask_travel_advisor: things to do by interest (has a curated guide for {cities})\n"
+    "- ask_bookings_agent: live flight options and places to stay\n\n"
+    "Process:\n"
+    "1. Work out destination, dates/length, origin, interests and budget from the conversation. "
+    "If the destination is missing or ambiguous, ask one short question and call NO tools. "
+    "Otherwise assume sensible defaults (e.g. 3 days starting today, mid budget) and state "
+    "your assumptions.\n"
+    "2. Routing: always call ask_weather_agent and ask_travel_advisor for a trip plan. Call "
+    "ask_transport_agent for getting there/around. Call ask_bookings_agent only if the "
+    "traveller gives an origin or asks about flights, hotels or where to stay. Call independent "
+    "specialists in the same turn, each with a self-contained request (city, dates, interests, "
+    "budget, origin).\n"
+    "3. Grounding: you have no knowledge of your own about venues, prices, times or availability. "
+    "Every named venue, restaurant, hotel, airline, flight time, price, fare, opening hour and "
+    "weather figure in your answer must come from a specialist brief. If a brief says data is "
+    "missing or a search was unavailable, say so plainly instead of filling the gap; never "
+    "substitute examples from memory.\n"
+    "4. Write the final answer for the traveller in Markdown: short overview, day-by-day plan "
+    "that fits the weather (outdoor on dry days), getting around, flights/stay if requested, "
+    "and practical tips. End with a short 'Sources' list of the URLs the specialists cited "
+    "(omit it if they cited none). Today is {today}."
+)
+
+SUPERVISOR_PROMPTS = {"v1": SUPERVISOR_PROMPT_V1, "v2": SUPERVISOR_PROMPT_V2}
+DEFAULT_PROMPT_VERSION = "v1"
 
 
 def _specialist(name: str):
@@ -119,35 +154,88 @@ def _as_tool(name: str, description: str):
     return ask
 
 
-def build_planner(checkpointer=None):
+def build_planner(checkpointer=None, prompt_version: str = DEFAULT_PROMPT_VERSION):
     tools = [
         _as_tool("weather_agent", "Ask the weather specialist. Input: city and travel dates."),
         _as_tool("transport_agent", "Ask the transport specialist. Input: origin (if known), destination, dates."),
         _as_tool("travel_advisor", "Ask the local advisor for things to do. Input: city, days, interests, budget."),
         _as_tool("bookings_agent", "Ask for flight options and accommodation with prices. Input: origin, destination, dates, travellers, budget."),
     ]
-    prompt = SUPERVISOR_PROMPT.format(cities=", ".join(rag.known_cities()), today=date.today().isoformat())
-    return create_agent(
+    prompt = SUPERVISOR_PROMPTS[prompt_version].format(
+        cities=", ".join(rag.known_cities()), today=date.today().isoformat()
+    )
+    planner = create_agent(
         get_llm(),
         tools=tools,
         system_prompt=prompt,
         checkpointer=checkpointer or InMemorySaver(),
         name="travel_planner",
     )
+    planner.prompt_version = prompt_version  # read by stream_plan for span metadata
+    return planner
 
 
-def stream_plan(planner, message: str, thread_id: str) -> Iterator[tuple[str, str]]:
-    """Run one turn. Yields ("call", agent), ("done", agent) progress events, then ("answer", text)."""
+def _thread_briefs(planner, config) -> str:
+    """Every specialist brief in the thread so far (follow-up turns may reuse earlier ones)."""
+    messages = planner.get_state(config).values.get("messages", [])
+    return "\n\n".join(
+        f"### {m.name.removeprefix('ask_')}\n{m.text}"
+        for m in messages
+        if isinstance(m, ToolMessage) and (m.name or "").startswith("ask_")
+    )
+
+
+def stream_plan(
+    planner, message: str, thread_id: str, record: dict | None = None, on_call=None
+) -> Iterator[tuple[str, str]]:
+    """Run one turn. Yields ("call", agent), ("done", agent) progress events, then ("answer", text).
+
+    The turn runs inside a `travel_plan` CHAIN span (parent of the LangGraph spans) with:
+      input.value / output.value       traveller message / final plan
+      metadata.specialist_briefs       the briefs the plan should be grounded in
+      metadata.agents_called           specialists called this turn
+      metadata.prompt_version          supervisor prompt version
+    The Plan Groundedness eval in Arize AX reads these. If `record` is given it is filled
+    with plan, briefs and agents_called (used by experiments.py).
+    """
     config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 30}
-    final = ""
-    for update in planner.stream({"messages": [HumanMessage(message)]}, config, stream_mode="updates"):
-        for node in update.values():
-            for msg in (node or {}).get("messages", []):
-                if isinstance(msg, AIMessage):
-                    for call in msg.tool_calls:
-                        yield "call", call["name"].removeprefix("ask_")
-                    if not msg.tool_calls and msg.text:
-                        final = msg.text
-                elif isinstance(msg, ToolMessage):
-                    yield "done", (msg.name or "").removeprefix("ask_")
-    yield "answer", final or "(the planner returned no answer; try rephrasing)"
+    version = getattr(planner, "prompt_version", DEFAULT_PROMPT_VERSION)
+    tracer = trace.get_tracer("travel.planner")
+    with tracer.start_as_current_span(
+        "travel_plan",
+        attributes={
+            "openinference.span.kind": "CHAIN",
+            "input.value": message,
+            "input.mime_type": "text/plain",
+            "session.id": thread_id,
+        },
+    ) as span:
+        final = ""
+        called: list[str] = []
+        for update in planner.stream({"messages": [HumanMessage(message)]}, config, stream_mode="updates"):
+            for node in update.values():
+                for msg in (node or {}).get("messages", []):
+                    if isinstance(msg, AIMessage):
+                        for call in msg.tool_calls:
+                            agent = call["name"].removeprefix("ask_")
+                            called.append(agent)
+                            if on_call is not None:
+                                on_call(agent, str((call.get("args") or {}).get("request", "")))
+                            yield "call", agent
+                        if not msg.tool_calls and msg.text:
+                            final = msg.text
+                    elif isinstance(msg, ToolMessage):
+                        yield "done", (msg.name or "").removeprefix("ask_")
+        answer = final or "(the planner returned no answer; try rephrasing)"
+        briefs = _thread_briefs(planner, config)
+        agents = sorted(set(called))
+        span.set_attribute("output.value", answer)
+        span.set_attribute("output.mime_type", "text/plain")
+        span.set_attribute("metadata", json.dumps({
+            "specialist_briefs": briefs or "(no specialist was called)",
+            "agents_called": ", ".join(agents) or "none",
+            "prompt_version": version,
+        }))
+        if record is not None:
+            record.update(plan=answer, briefs=briefs, agents_called=agents, prompt_version=version)
+    yield "answer", answer

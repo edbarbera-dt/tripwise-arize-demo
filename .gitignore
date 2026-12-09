@@ -35,6 +35,7 @@ dist/
 # AI
 .agents/**
 .claude/**
+.cursor/**
 
 # Generated run outputs
 results.json

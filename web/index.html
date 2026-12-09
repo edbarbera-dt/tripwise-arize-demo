@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Travel planner</title>
+  <meta name="theme-color" content="#111214">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/fonts/barlow-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/fonts.css">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="board" aria-label="Specialist board">
+    <div class="board-head">
+      <h1 class="board-title">Travel planner</h1>
+      <div class="board-meta">
+        <span class="meta-item"><span class="meta-label">Time</span><span class="flaps" id="clock" data-width="5"></span></span>
+        <span class="meta-item"><span class="meta-label">Turn</span><span class="flaps" id="turn" data-width="2"></span></span>
+        <span class="meta-item"><span class="meta-label">Planner</span><span class="flaps" id="overall" data-width="8"></span></span>
+        <button class="new-trip new-trip--board" type="button" data-action="new-trip">
+          <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          New trip
+        </button>
+      </div>
+    </div>
+    <table class="board-table">
+      <caption class="sr-only">Specialist agents for the current turn</caption>
+      <thead>
+        <tr><th scope="col">Specialist</th><th scope="col" class="col-task">Task</th><th scope="col" class="col-time">Time</th><th scope="col">Status</th></tr>
+      </thead>
+      <tbody id="board-rows"></tbody>
+    </table>
+    <p class="sr-only" aria-live="polite" id="board-live"></p>
+  </header>
+
+  <div class="hall">
+    <aside class="side" aria-label="Trip tools and coverage">
+      <button class="new-trip" type="button" data-action="new-trip">
+        <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        New trip
+      </button>
+      <section>
+        <h2 class="side-h">City guides</h2>
+        <ul class="side-list" id="cities"></ul>
+        <p class="side-note">Other cities fall back to web search.</p>
+      </section>
+      <section>
+        <h2 class="side-h">Interests</h2>
+        <ul class="side-list side-list--inline" id="interests"></ul>
+      </section>
+      <section class="side-foot">
+        <h2 class="side-h">Thread</h2>
+        <p class="mono" id="thread-id"></p>
+        <p class="side-note">Traced in Arize AX as this session.</p>
+      </section>
+    </aside>
+
+    <main class="main">
+      <div class="thread" id="thread"></div>
+      <form class="composer" id="composer">
+        <label class="sr-only" for="prompt">Describe your trip</label>
+        <textarea id="prompt" rows="1" placeholder="e.g. 4 days in Barcelona in May, love food and outdoors, mid budget" autocomplete="off"></textarea>
+        <button class="plan-btn" type="submit" id="send">Plan</button>
+      </form>
+    </main>
+  </div>
+
+  <template id="empty-tpl">
+    <section class="empty">
+      <h2 class="empty-h">Where to?</h2>
+      <p class="empty-p">Describe the trip: city, dates, interests and budget. The board shows each specialist as the planner calls it, then the plan lands here.</p>
+      <div class="examples" role="list"></div>
+    </section>
+  </template>
+
+  <script src="/static/app.js" type="module"></script>
+</body>
+</html>

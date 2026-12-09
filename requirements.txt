@@ -7,8 +7,10 @@ chromadb
 # Web search + HTTP tools
 tavily-python
 httpx
-# UI
-streamlit
+# Web UI
+starlette
+uvicorn
+markdown-it-py
 # Arize AX tracing
 arize-otel
 openinference-instrumentation-langchain

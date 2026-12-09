@@ -36,9 +36,23 @@ travel_planner (supervisor, LangGraph)
   Every span inside a specialist carries `metadata.traveller_message` (the traveller's own words).
   RAG `RETRIEVER` spans also carry `metadata.search_city` / `metadata.search_categories`; cities
   outside the guide skip retrieval, so every RETRIEVER span is a real search.
-- **Evals (Arize AX):** `City Guide RAG Relevance` LLM-as-judge on RETRIEVER spans (continuous):
-  `relevant` if at least one retrieved entry delivers the query's specific topic without clashing
-  with the traveller's constraints.
+  Each turn runs inside a `travel_plan` CHAIN span (root of the trace): input = traveller message,
+  output = final plan, `metadata.specialist_briefs` (all briefs in the thread), `metadata.agents_called`,
+  `metadata.prompt_version`, and `session.id` = chat thread.
+- **Evals (Arize AX, continuous, judge = DeepSeek-V4.1-Flash via the `Azure-LLM-as-a-Judge` integration):**
+  - `City Guide RAG Relevance` on RETRIEVER spans: `relevant` if at least one retrieved entry delivers
+    the query's specific topic without clashing with the traveller's constraints.
+  - `Plan Groundedness` on `travel_plan` spans (filter `name = 'travel_plan'`): `grounded` if every venue,
+    price, flight, hotel, time and weather figure in the final plan appears in a specialist brief.
+    Catches the supervisor inventing details, e.g. when Tavily/SerpAPI are unavailable. Template lives in
+    `travel/evals.py` (`.venv/bin/python -m travel.evals` prints it).
+- **Experiments (Arize AX):** dataset `travel-planner-requests` (15 requests from
+  `travel/data/experiment_requests.json`: in-guide cities, cities outside the guide, missing destination,
+  far-future dates, origin/flights/hotels). `experiments.py` runs the planner once per supervisor prompt
+  version (`SUPERVISOR_PROMPTS` in `travel/agents.py`: v1 = original, v2 = explicit routing + grounding
+  rules) and scores each run with `plan_groundedness` (same judge template, run locally) and
+  `correct_routing` (code: required specialists called, forbidden ones not). Tavily and SerpAPI are
+  off during experiments (monthly quota), so runs also test whether the planner admits missing data.
 
 ## Setup
 
@@ -69,10 +83,18 @@ builds the RAG index (also built automatically on first run). Edit `city_guides.
 .venv/bin/python plan.py
 ```
 
-(interactive chat), or the web UI:
+(interactive chat), or the web UI at http://127.0.0.1:8000 (set `PORT` to change it):
 
 ```bash
-.venv/bin/streamlit run app.py
+.venv/bin/python server.py
+```
+
+The page shows a departure board of the four specialists: each row flips from standby to running to done as the supervisor calls it, with its elapsed time, and the plan lists the specialists that produced it.
+
+Experiments (supervisor prompt v1 vs v2, uploaded to Arize; `--dry-run` for 3 rows locally):
+
+```bash
+.venv/bin/python experiments.py
 ```
 
 A full plan takes about 10 s on Azure (DeepSeek-V4.1-Flash), or several minutes on the free nemotron fallback.
@@ -85,9 +107,14 @@ A full plan takes about 10 s on Azure (DeepSeek-V4.1-Flash), or several minutes 
 | `travel/rag.py` | ChromaDB index build + filtered semantic search |
 | `travel/tools.py` | `city_guide_search`, `weather_forecast`, `web_search`, `flight_search`, `hotel_search` tools |
 | `travel/serpapi.py` | SerpAPI client with quota check and fallback signal |
-| `travel/agents.py` | specialist agents, supervisor, `stream_plan()` |
+| `travel/agents.py` | specialist agents, supervisor prompt versions, `stream_plan()` (`travel_plan` span) |
 | `travel/tracing.py` | Arize AX tracing setup |
-| `plan.py` / `app.py` | CLI / Streamlit UI |
+| `travel/evals.py` | Plan Groundedness judge template + local judge |
+| `travel/data/experiment_requests.json` | experiment dataset source |
+| `experiments.py` | supervisor prompt experiments in Arize AX |
+| `plan.py` | CLI chat |
+| `server.py` | web server: page plus NDJSON stream of agent events (`/api/plan`) |
+| `web/` | the web UI (HTML, CSS, JS, self-hosted fonts) |
 
 ## Known limits
 
