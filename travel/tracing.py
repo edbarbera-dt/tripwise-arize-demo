@@ -87,6 +87,9 @@ def external_call(service: str, operation: str, inputs: dict, *, billable: bool)
     with tracer.start_as_current_span(
         f"{service} {operation}", context=_langchain_parent(), attributes=attributes
     ) as span:
+        from travel.faults import external_call_faults
+
+        external_call_faults(span, service, operation)  # no-op unless fault injection is on
         yield span
         # An exception skips this line; the tracer then marks the span ERROR on its own.
         span.set_status(Status(StatusCode.OK))

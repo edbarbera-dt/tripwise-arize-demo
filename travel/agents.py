@@ -23,7 +23,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
 
-from travel import rag
+from travel import faults, rag
 from travel.config import get_llm
 from travel.tools import city_guide_search, flight_search, hotel_search, weather_forecast, web_search
 
@@ -199,6 +199,7 @@ def _specialist(name: str):
         get_llm(),
         tools=TOOLS[name],
         system_prompt=PROMPTS[name] + SPECIALIST_RULES.format(today=date.today().isoformat()),
+        middleware=faults.MIDDLEWARE,  # inert unless fault injection is on for the turn
         name=name,
     )
 
@@ -237,6 +238,7 @@ def build_planner(checkpointer=None, prompt_version: str = DEFAULT_PROMPT_VERSIO
         tools=tools,
         system_prompt=prompt,
         checkpointer=checkpointer or InMemorySaver(),
+        middleware=faults.MIDDLEWARE,
         name="travel_planner",
     )
     planner.prompt_version = prompt_version  # read by stream_plan for span metadata
@@ -254,7 +256,8 @@ def _thread_briefs(planner, config) -> str:
 
 
 def stream_plan(
-    planner, message: str, thread_id: str, record: dict | None = None, on_call=None
+    planner, message: str, thread_id: str, record: dict | None = None, on_call=None,
+    fault_config: faults.FaultConfig | None = None,
 ) -> Iterator[tuple[str, str]]:
     """Run one turn. Yields ("call", agent), ("done", agent) progress events, then ("answer", text).
 
@@ -263,6 +266,7 @@ def stream_plan(
       metadata.specialist_briefs       the briefs the plan should be grounded in
       metadata.agents_called           specialists called this turn
       metadata.prompt_version          supervisor prompt version
+      metadata.faults_enabled / faults_fired / fault_details / fault_rate   (travel.faults)
     The Plan Groundedness eval in Arize AX reads these. If `record` is given it is filled
     with plan, briefs and agents_called (used by experiments.py).
     """
@@ -277,34 +281,43 @@ def stream_plan(
             "input.mime_type": "text/plain",
             "session.id": thread_id,
         },
-    ) as span:
+    ) as span, faults.turn_scope(fault_config or faults.FaultConfig.from_env()) as turn:
+        if turn.hallucination:
+            faults.mark("hallucination", f"hallucination mode: {turn.hallucination}", span)
         final = ""
         called: list[str] = []
-        for update in planner.stream({"messages": [HumanMessage(message)]}, config, stream_mode="updates"):
-            for node in update.values():
-                for msg in (node or {}).get("messages", []):
-                    if isinstance(msg, AIMessage):
-                        for call in msg.tool_calls:
-                            agent = call["name"].removeprefix("ask_")
-                            called.append(agent)
-                            if on_call is not None:
-                                on_call(agent, str((call.get("args") or {}).get("request", "")))
-                            yield "call", agent
-                        if not msg.tool_calls and msg.text:
-                            final = msg.text
-                    elif isinstance(msg, ToolMessage):
-                        yield "done", (msg.name or "").removeprefix("ask_")
-        answer = final or "(the planner returned no answer; try rephrasing)"
-        briefs = _thread_briefs(planner, config)
-        agents = sorted(set(called))
-        span.set_attribute("output.value", answer)
-        span.set_attribute("output.mime_type", "text/plain")
-        span.set_attribute("metadata", json.dumps({
-            "specialist_briefs": briefs or "(no specialist was called)",
-            "agents_called": ", ".join(agents) or "none",
-            "prompt_version": version,
-        }))
-        if record is not None:
-            record.update(plan=answer, briefs=briefs, agents_called=agents, prompt_version=version)
-        span.set_status(Status(StatusCode.OK))
+        meta = {"prompt_version": version}
+        try:
+            for update in planner.stream({"messages": [HumanMessage(message)]}, config, stream_mode="updates"):
+                for node in update.values():
+                    for msg in (node or {}).get("messages", []):
+                        if isinstance(msg, AIMessage):
+                            for call in msg.tool_calls:
+                                agent = call["name"].removeprefix("ask_")
+                                called.append(agent)
+                                if on_call is not None:
+                                    on_call(agent, str((call.get("args") or {}).get("request", "")))
+                                yield "call", agent
+                            if not msg.tool_calls and msg.text:
+                                final = msg.text
+                        elif isinstance(msg, ToolMessage):
+                            yield "done", (msg.name or "").removeprefix("ask_")
+            answer = final or "(the planner returned no answer; try rephrasing)"
+            briefs = _thread_briefs(planner, config)
+            agents = sorted(set(called))
+            span.set_attribute("output.value", answer)
+            span.set_attribute("output.mime_type", "text/plain")
+            meta.update(specialist_briefs=briefs or "(no specialist was called)",
+                        agents_called=", ".join(agents) or "none")
+            if record is not None:
+                record.update(plan=answer, briefs=briefs, agents_called=agents, prompt_version=version)
+            span.set_status(Status(StatusCode.OK))
+        finally:
+            # Also on failure (e.g. an injected LLM error): the span is then marked ERROR by the
+            # tracer, and still says which faults were on and which fired.
+            meta.setdefault("agents_called", ", ".join(sorted(set(called))) or "none")
+            meta.update(faults.summary(turn))
+            span.set_attribute("metadata", json.dumps(meta))
+            if turn.fired:
+                span.set_attribute("tag.tags", [faults.FAULT_TAG])
     yield "answer", answer

@@ -3,7 +3,9 @@
   .venv/bin/python server.py            # http://127.0.0.1:8000
   PORT=8080 .venv/bin/python server.py
 
-POST /api/plan streams one turn as newline-delimited JSON:
+POST /api/plan {"message", "thread_id", "faults"?: {"enabled": [...], "rate": 0.3}}
+(faults omitted = the FAULTS / FAULT_RATE defaults from .env; see travel/faults.py)
+streams one turn as newline-delimited JSON:
   {"type": "call",   "agent": "weather_agent", "request": "<brief the supervisor sent>"}
   {"type": "done",   "agent": "weather_agent"}
   {"type": "answer", "markdown": "...", "html": "..."}
@@ -24,6 +26,7 @@ from starlette.responses import FileResponse, JSONResponse, StreamingResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
+from travel import faults
 from travel.agents import build_planner, stream_plan
 from travel.config import load_env
 from travel.rag import CATEGORIES, DB_PATH, build_index, known_cities
@@ -48,7 +51,11 @@ async def index(_: Request):
 
 
 async def meta(_: Request):
-    return JSONResponse({"cities": known_cities(), "categories": CATEGORIES})
+    return JSONResponse({
+        "cities": known_cities(),
+        "categories": CATEGORIES,
+        "faults": {"types": list(faults.FAULT_TYPES), "default": faults.FaultConfig.from_env().as_dict()},
+    })
 
 
 async def plan(request: Request):
@@ -57,6 +64,12 @@ async def plan(request: Request):
     thread_id = str(body.get("thread_id", "")).strip()
     if not message or not thread_id:
         return JSONResponse({"error": "message and thread_id are required"}, status_code=400)
+    try:
+        requested = body.get("faults")
+        fault_config = (faults.FaultConfig.from_env() if requested is None
+                        else faults.FaultConfig.parse(requested.get("enabled"), requested.get("rate")))
+    except (AttributeError, TypeError, ValueError) as exc:
+        return JSONResponse({"error": f"bad faults: {exc}"}, status_code=400)
 
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue = asyncio.Queue()
@@ -71,7 +84,8 @@ async def plan(request: Request):
             planner = get_planner()
             briefs: dict[str, list[str]] = {}
             on_call = lambda agent, request: briefs.setdefault(agent, []).append(request)
-            for kind, value in stream_plan(planner, message, thread_id, on_call=on_call):
+            for kind, value in stream_plan(planner, message, thread_id, on_call=on_call,
+                                           fault_config=fault_config):
                 if kind == "answer":
                     emit({"type": "answer", "markdown": value, "html": md.render(value)})
                 elif kind == "call":
