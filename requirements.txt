@@ -13,4 +13,6 @@ uvicorn
 markdown-it-py
 # Arize AX tracing
 arize-otel
+# Arize AX SDK: experiments (arize_config/experiments)
+arize
 openinference-instrumentation-langchain

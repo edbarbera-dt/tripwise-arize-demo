@@ -57,6 +57,21 @@ Explain each step in plain words, keep it short, and do the work yourself instea
    Tell the user to open http://127.0.0.1:8000 and type a trip. Leave the server running.
    If port 8000 is busy, start it with `PORT=8001 .venv/bin/python server.py` and give the new link.
 
+8. **Arize (only if the user filled in the Arize keys).** Ask whether they want this project's Arize
+   objects created in their space. If yes:
+   - Check the `ax` CLI: `ax --version`. If missing, install it (`uv tool install arize-ax-cli`) and have the
+     user log in themselves with `ax profiles create` (it asks for their API key; do not type it for them).
+   - Show the catalogue with `.venv/bin/python -m arize_config.setup --list` and explain each group in one
+     plain sentence: datasets (test trips for experiments), evaluators (AI graders), online evals (grade every
+     live plan automatically), prompts (the planner's instructions, versioned). Ask which they want;
+     the pre-selected defaults are a good answer.
+   - Run it with their choice, e.g. `.venv/bin/python -m arize_config.setup --only datasets,evaluators,online-evals,prompts --yes`.
+     If it asks for an AI integration it means the space has no judge model connected: tell the user to add one
+     in Arize > Settings > AI Providers, then rerun with `--integration "<its name>"`.
+   - Online evals are skipped until the app has sent a trace (step 6 does this). If they were skipped, rerun the
+     same command.
+   - Tell the user what was created (the summary at the end) and where: the `arize_config/` folder lists it all.
+
 ## Done when
 
 The web page loads at the link and a trip request returns a plan.

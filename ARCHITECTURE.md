@@ -220,11 +220,14 @@ flowchart LR
 | Plan Groundedness | `travel_plan` spans | every venue, price, flight, hotel, time and weather figure in the plan appears in a specialist brief | supervisor inventing details (e.g. Tavily/SerpAPI down) |
 | ~~Plan Decision Check~~ | — | **disabled** | see note below |
 
-- Groundedness template: `travel/evals.py`. Print it with `.venv/bin/python -m travel.evals`.
+- All online evals are defined in [`arize_config/evaluators/`](arize_config/README.md), one file each, with
+  their column mappings. Create them in a space with `.venv/bin/python -m arize_config.setup`.
+- Groundedness template: `arize_config/evaluators/plan_groundedness.py`. Print it with
+  `.venv/bin/python -m arize_config.evaluators.plan_groundedness`.
 - Column mapping: `input` → `attributes.input.value`, `context` → `attributes.metadata.specialist_briefs`,
   `output` → `attributes.output.value`.
 - **Plan Decision Check** (Decision Judge, `Decision-1.1`): not part of the project's evals for now. Definition
-  kept in `travel/decision_eval.py` (nothing imports it). Arize rejects Foundry's `Decision-1.1` on the OPEN_AI
+  kept in `arize_config/evaluators/plan_decision_check.py` (nothing imports it). Arize rejects Foundry's `Decision-1.1` on the OPEN_AI
   and AZURE_OPEN_AI integrations, and a LiteLLM proxy workaround did not forward the call. Retry when Arize
   supports Foundry-hosted Decision models.
 
@@ -236,13 +239,15 @@ flowchart LR
 flowchart LR
     D[("Arize dataset")] --> Run
     Pv["Prompt version<br/>v1 · v2 · v3 · v4"] --> Run
-    Mv["Model<br/>model_experiments.py"] --> Run
+    Mv["Model<br/>experiments/models.py"] --> Run
     Run["Full multi-agent planner<br/>per row"] --> Ev["5 evaluators"]
     Ev --> AX["Arize experiment<br/>compare in UI"]
 ```
 
-- `experiments.py`: one run per supervisor prompt version (`SUPERVISOR_PROMPTS` in `travel/agents.py`).
-- `model_experiments.py`: prompt + dataset fixed, models compared (`--models azure:<deployment>,vercel:<gateway id>`).
+- `arize_config/experiments/prompt_versions.py`: one run per supervisor prompt version
+  (`SUPERVISOR_PROMPTS` in `arize_config/prompts/supervisor.py`).
+- `arize_config/experiments/models.py`: prompt + dataset fixed, models compared (`--models azure:<deployment>,vercel:<gateway id>`).
+- Scores: `arize_config/experiments/evaluators.py`.
 - Judges always use the app's configured model, so every candidate gets the same judge.
 - **Tavily and SerpAPI are off** during experiments (monthly quota). Runs also test whether the planner
   admits missing data. Open-Meteo and local RAG stay on. Fault injection always off.
@@ -258,7 +263,7 @@ flowchart LR
 
 ### Datasets
 
-Source in `travel/data/`, uploaded with `ax datasets create`.
+Source in `arize_config/datasets/`, one JSON file per dataset, created with `python -m arize_config.setup`.
 
 | Dataset | Rows | Content |
 |---|--:|---|
@@ -372,7 +377,13 @@ Web UI at http://127.0.0.1:8000 (set `PORT` to change):
 Prompt experiments (default v1 vs v2, uploaded to Arize; add `--dry-run` for 3 rows locally):
 
 ```bash
-.venv/bin/python experiments.py
+.venv/bin/python -m arize_config.experiments.prompt_versions
+```
+
+Create this project's Arize objects in your space (menu; `--list` to browse, `--dry-run` to preview):
+
+```bash
+.venv/bin/python -m arize_config.setup
 ```
 
 ---
@@ -383,11 +394,15 @@ Prompt experiments (default v1 vs v2, uploaded to Arize; add `--dry-run` for 3 r
 tripwise-arize-demo/
 ├── plan.py                  CLI chat
 ├── server.py                web server: page + NDJSON agent events (/api/plan)
-├── experiments.py           supervisor prompt experiments → Arize
-├── model_experiments.py     model-vs-model experiments → Arize
 ├── web/                     web UI: HTML, CSS, JS, self-hosted fonts
+├── arize_config/            EVERYTHING that goes to Arize (see its README)
+│   ├── setup.py             pick what to create in your space, via the ax CLI
+│   ├── datasets/            experiment datasets, one JSON per Arize dataset
+│   ├── evaluators/          LLM judge templates, judge model, online eval tasks
+│   ├── prompts/supervisor.py  supervisor prompt v1–v4 (Prompt Hub)
+│   └── experiments/         prompt / model experiments and their scores
 └── travel/
-    ├── agents.py            specialists, supervisor prompts v1–v4, stream_plan() (travel_plan span)
+    ├── agents.py            specialists, supervisor + specialist wiring, stream_plan() (travel_plan span)
     ├── tools.py             city_guide_search, weather_forecast, web_search, flight_search, hotel_search
     ├── serpapi.py           SerpAPI client, quota check, fallback signal
     ├── fallback.py          keyless fallbacks: DuckDuckGo, then LLM knowledge
@@ -395,11 +410,8 @@ tripwise-arize-demo/
     ├── config.py            env loading, get_llm() model factory (Azure or Vercel)
     ├── tracing.py           Arize AX tracing setup, external_call spans
     ├── faults.py            fault injection: types, per-turn draw, middleware, span labels
-    ├── evals.py             Plan Groundedness + Constraint Adherence templates, local judge
-    ├── decision_eval.py     disabled Decision Judge eval (not imported)
     └── data/
-        ├── city_guides.json        RAG source
-        └── *_requests.json         experiment dataset sources
+        └── city_guides.json        RAG source
 ```
 
 ---

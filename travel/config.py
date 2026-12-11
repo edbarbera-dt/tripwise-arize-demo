@@ -115,7 +115,7 @@ def _build(prov: str, model: str) -> ChatOpenAI:
 
 
 def get_llm() -> ChatOpenAI:
-    """Chat model for the agents. Honours MODEL_OVERRIDE (used by model_experiments.py)."""
+    """Chat model for the agents. Honours MODEL_OVERRIDE (used by arize_config/experiments/models.py)."""
     if provider() == "azure" and not model_name():
         require_env("AZURE_AI_FOUNDRY_DEPLOYMENT")
     return _build(provider(), model_name())

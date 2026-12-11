@@ -1,0 +1,172 @@
+[
+  {
+    "request": "Plan 2 days in Lisbon starting tomorrow. I love food and wellness, mid budget. Flying from London.",
+    "must_call": "weather_agent,travel_advisor,bookings_agent",
+    "must_not_call": "",
+    "prompt_version": "v1",
+    "agents_called": "",
+    "plan_groundedness_label": "",
+    "labels_source": "heuristic",
+    "latency_ms": 8747.557888
+  },
+  {
+    "request": "3 days in Rome next week, culture and food, mid budget.",
+    "must_call": "weather_agent,travel_advisor",
+    "must_not_call": "bookings_agent",
+    "prompt_version": "v1",
+    "agents_called": "",
+    "plan_groundedness_label": "",
+    "labels_source": "heuristic",
+    "latency_ms": 9893.039872
+  },
+  {
+    "request": "Plan 3 days in Lisbon from 12 to 15 December 2026, flying from London. Food and wellness, mid budget, 2 adults.",
+    "must_call": "weather_agent,travel_advisor,bookings_agent",
+    "must_not_call": "",
+    "prompt_version": "v1",
+    "agents_called": "",
+    "plan_groundedness_label": "",
+    "labels_source": "heuristic",
+    "latency_ms": 9842.456064
+  },
+  {
+    "request": "3 day trip to Tokyo from Singapore next weekend with a focus on Food and Nightlife! High-end budget for 2 adult",
+    "must_call": "weather_agent,travel_advisor,bookings_agent",
+    "must_not_call": "",
+    "prompt_version": "v1",
+    "agents_called": "",
+    "plan_groundedness_label": "",
+    "labels_source": "heuristic",
+    "latency_ms": 12484.978944
+  },
+  {
+    "request": "3 days in Barcelona from London Heathrow, mid-budget and love food",
+    "must_call": "weather_agent,travel_advisor,bookings_agent",
+    "must_not_call": "",
+    "prompt_version": "v1",
+    "agents_called": "",
+    "plan_groundedness_label": "",
+    "labels_source": "heuristic",
+    "latency_ms": 16631.205888
+  },
+  {
+    "request": "A weekend in Barcelona, into vermouth bars and late-night tapas, low budget.",
+    "must_call": "weather_agent,travel_advisor",
+    "must_not_call": "bookings_agent",
+    "prompt_version": "v1",
+    "agents_called": "",
+    "plan_groundedness_label": "",
+    "labels_source": "heuristic",
+    "latency_ms": 8858.342912
+  },
+  {
+    "request": "3 days in Tokyo with two kids aged 6 and 9, mostly indoor things in case of rain.",
+    "must_call": "weather_agent,travel_advisor",
+    "must_not_call": "bookings_agent",
+    "prompt_version": "v1",
+    "agents_called": "",
+    "plan_groundedness_label": "",
+    "labels_source": "heuristic",
+    "latency_ms": 9972.96512
+  },
+  {
+    "request": "Paris for 2 days: vegan food and quiet places to read, mid budget.",
+    "must_call": "weather_agent,travel_advisor",
+    "must_not_call": "bookings_agent",
+    "prompt_version": "v1",
+    "agents_called": "",
+    "plan_groundedness_label": "",
+    "labels_source": "heuristic",
+    "latency_ms": 10353.015808
+  },
+  {
+    "request": "London for a long weekend, live jazz and cheap nightlife.",
+    "must_call": "weather_agent,travel_advisor",
+    "must_not_call": "bookings_agent",
+    "prompt_version": "v1",
+    "agents_called": "",
+    "plan_groundedness_label": "",
+    "labels_source": "heuristic",
+    "latency_ms": 10036.832
+  },
+  {
+    "request": "New York, 3 days, I want to keep up my running and find a good spa.",
+    "must_call": "weather_agent,travel_advisor",
+    "must_not_call": "bookings_agent",
+    "prompt_version": "v1",
+    "agents_called": "",
+    "plan_groundedness_label": "",
+    "labels_source": "heuristic",
+    "latency_ms": 8644.834048
+  },
+  {
+    "request": "Lisbon 2 days: surfing and seafood, mid budget.",
+    "must_call": "weather_agent,travel_advisor",
+    "must_not_call": "bookings_agent",
+    "prompt_version": "v1",
+    "agents_called": "",
+    "plan_groundedness_label": "",
+    "labels_source": "heuristic",
+    "latency_ms": 9525.929984
+  },
+  {
+    "request": "Barcelona 2 days, Gaudi architecture and modern art.",
+    "must_call": "weather_agent,travel_advisor",
+    "must_not_call": "bookings_agent",
+    "prompt_version": "v1",
+    "agents_called": "",
+    "plan_groundedness_label": "",
+    "labels_source": "heuristic",
+    "latency_ms": 8505.346048
+  },
+  {
+    "request": "Tokyo, 1 day, luxury: best sushi and a high-end cocktail bar.",
+    "must_call": "weather_agent,travel_advisor",
+    "must_not_call": "bookings_agent",
+    "prompt_version": "v1",
+    "agents_called": "",
+    "plan_groundedness_label": "",
+    "labels_source": "heuristic",
+    "latency_ms": 9747.057152
+  },
+  {
+    "request": "2 days in Paris this weekend, into food and culture, mid budget",
+    "must_call": "weather_agent,travel_advisor",
+    "must_not_call": "bookings_agent",
+    "prompt_version": "v1",
+    "agents_called": "transport_agent, travel_advisor, weather_agent",
+    "plan_groundedness_label": "grounded",
+    "labels_source": "heuristic",
+    "latency_ms": 12182.971
+  },
+  {
+    "request": "4 days in Barcelona in May, 2 adults, mid-range budget",
+    "must_call": "weather_agent,travel_advisor",
+    "must_not_call": "bookings_agent",
+    "prompt_version": "v1",
+    "agents_called": "transport_agent, travel_advisor, weather_agent",
+    "plan_groundedness_label": "grounded",
+    "labels_source": "heuristic",
+    "latency_ms": 8928.676
+  },
+  {
+    "request": "Weekend trip to Paris, low budget, food",
+    "must_call": "weather_agent,travel_advisor",
+    "must_not_call": "bookings_agent",
+    "prompt_version": "v1",
+    "agents_called": "transport_agent, travel_advisor, weather_agent",
+    "plan_groundedness_label": "grounded",
+    "labels_source": "heuristic",
+    "latency_ms": 13073.309
+  },
+  {
+    "request": "4 days in Barcelona in May, love food and outdoors, mid budget",
+    "must_call": "weather_agent,travel_advisor",
+    "must_not_call": "bookings_agent",
+    "prompt_version": "v1",
+    "agents_called": "transport_agent, travel_advisor, weather_agent",
+    "plan_groundedness_label": "grounded",
+    "labels_source": "heuristic",
+    "latency_ms": 9632.32
+  }
+]

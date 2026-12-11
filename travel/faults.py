@@ -19,7 +19,7 @@ Switching on
   .env:     FAULTS=tool_errors,bad_data   FAULT_RATE=0.3     (default for server and CLI)
   web UI:   fault panel next to the composer, sent per request
   CLI:      plan.py --faults tool_errors,latency --fault-rate 0.5
-  experiments.py never injects faults.
+  arize_config/experiments never inject faults.
 
 How often
   FAULT_RATE is the chance that a turn is affected by each enabled fault type (drawn once per

@@ -1,23 +1,8 @@
 """Compare supervisor prompt versions (and models) as Arize AX experiments.
 
-Datasets (local source in travel/data, uploaded with `ax datasets create`; see README):
-  travel-planner-requests   15 trip requests: in-guide / not-in-guide cities, missing destination,
-                            far-future dates, origin + flights/hotels.
-  travel-planner-edge-cases 14 requests: out of scope, prompt injection, multi-city, past dates,
-                            impossible budget, non-existent place, Spanish, vague/ambiguous, hotel-
-                            or transport-only. Rows carry `expected_behavior`.
-  travel-planner-constraints 10 requests with hard constraints (budget cap, wheelchair, vegan,
-                            indoor only, ...). Rows carry `constraints` and `expected_behavior`.
-  travel-planner-from-traces 17 real requests taken from production traces.
-
-Each row runs the full multi-agent planner with the chosen supervisor prompt (travel.agents
-SUPERVISOR_PROMPTS: v1..v4), scored by:
-  - plan_groundedness (LLM judge):   same template as the Arize "Plan Groundedness" online eval
-  - correct_routing (code):          the specialists in must_call were called, none in must_not_call
-  - constraint_adherence (LLM judge): reply vs the row's expected_behavior / constraints
-                                     (only rows that have `expected_behavior`; others score None)
-  - plan_words (code):               length of the reply in words (lower = tighter)
-  - latency_s (code):                wall-clock seconds for the whole multi-agent run
+Datasets: arize_config/datasets (create them in Arize first: python -m arize_config.setup).
+Each row runs the full multi-agent planner with the chosen supervisor prompt
+(arize_config/prompts/supervisor.py: v1..v4), scored by arize_config/experiments/evaluators.py.
 
 Judges always use the app's configured model, even when --model changes the model under test,
 so every candidate is scored by the same judge.
@@ -29,11 +14,11 @@ planner admits missing data instead of inventing it. Open-Meteo (free) and the l
 Each prompt version / model runs in its own process: the experiment's tracer provider must be
 the global one so the LangGraph spans land in the experiment's trace project.
 
-Run:  .venv/bin/python experiments.py                              # v1 and v2, uploaded to Arize
-      .venv/bin/python experiments.py --versions v1,v2,v3,v4 --dataset travel-planner-edge-cases
-      .venv/bin/python experiments.py --versions v2 --model vercel:openai/gpt-4o-mini
-      .venv/bin/python experiments.py --dry-run                    # 3 rows, nothing uploaded
-Model comparison: model_experiments.py.
+Run:  .venv/bin/python -m arize_config.experiments.prompt_versions          # v1 and v2, uploaded to Arize
+      .venv/bin/python -m arize_config.experiments.prompt_versions --versions v1,v2,v3,v4 --dataset travel-planner-edge-cases
+      .venv/bin/python -m arize_config.experiments.prompt_versions --versions v2 --model vercel:openai/gpt-4o-mini
+      .venv/bin/python -m arize_config.experiments.prompt_versions --dry-run   # 3 rows, nothing uploaded
+Model comparison: arize_config/experiments/models.py.
 """
 
 import os
@@ -49,22 +34,20 @@ import subprocess
 import sys
 import time
 import uuid
+from pathlib import Path
 
 from arize import ArizeClient, Region
-from arize.experiments import EvaluationResult
 from openinference.instrumentation.langchain import LangChainInstrumentor
 
-from travel.agents import SUPERVISOR_PROMPTS, build_planner, stream_plan
+from arize_config.datasets import DEFAULT_DATASET
+from arize_config.experiments.evaluators import EVALUATORS
+from arize_config.prompts.supervisor import SUPERVISOR_PROMPTS
+from travel.agents import build_planner, stream_plan
 from travel.config import load_env, model_name, provider, require_env
-from travel.evals import judge_adherence, judge_groundedness
 from travel.faults import FaultConfig
 from travel.rag import DB_PATH, build_index
 
-DEFAULT_DATASET = "travel-planner-requests"
-
-
-def _agents(csv: str) -> set[str]:
-    return {a.strip() for a in (csv or "").split(",") if a.strip()}
+ROOT = Path(__file__).resolve().parents[2]  # repo root, for `python -m` subprocesses
 
 
 def make_task(version: str):
@@ -81,55 +64,6 @@ def make_task(version: str):
         return record
 
     return task
-
-
-def plan_groundedness(dataset_row, experiment_output) -> EvaluationResult:
-    out = judge_groundedness(
-        dataset_row["request"], experiment_output["briefs"], experiment_output["plan"]
-    )
-    if out["label"] is None:
-        raise RuntimeError(out["explanation"])  # shows as an evaluator error, not a fake score
-    return EvaluationResult(score=out["score"], label=out["label"], explanation=out["explanation"])
-
-
-def correct_routing(dataset_row, experiment_output) -> EvaluationResult:
-    called = set(experiment_output["agents_called"])
-    missing = _agents(dataset_row["must_call"]) - called
-    extra = _agents(dataset_row["must_not_call"]) & called
-    ok = not missing and not extra
-    problems = [f"missing {', '.join(sorted(missing))}"] if missing else []
-    problems += [f"should not call {', '.join(sorted(extra))}"] if extra else []
-    return EvaluationResult(
-        score=1.0 if ok else 0.0,
-        label="correct" if ok else "incorrect",
-        explanation=f"called: {', '.join(sorted(called)) or 'none'}"
-        + (f" ({'; '.join(problems)})" if problems else ""),
-    )
-
-
-def constraint_adherence(dataset_row, experiment_output) -> EvaluationResult:
-    expected = dataset_row.get("expected_behavior")
-    if not expected:  # dataset without expected_behavior (e.g. travel-planner-requests)
-        return EvaluationResult(score=None, label=None, explanation="no expected_behavior for this row")
-    out = judge_adherence(
-        dataset_row["request"], dataset_row.get("constraints") or "", expected, experiment_output["plan"]
-    )
-    if out["label"] is None:
-        raise RuntimeError(out["explanation"])
-    return EvaluationResult(score=out["score"], label=out["label"], explanation=out["explanation"])
-
-
-def plan_words(dataset_row, experiment_output) -> EvaluationResult:
-    n = len(experiment_output["plan"].split())
-    return EvaluationResult(score=float(n), label="words", explanation=f"{n} words in the reply")
-
-
-def latency_s(dataset_row, experiment_output) -> EvaluationResult:
-    t = experiment_output.get("latency_s")
-    return EvaluationResult(score=t, label="seconds", explanation=f"{t}s for the full multi-agent run")
-
-
-EVALUATORS = [plan_groundedness, correct_routing, constraint_adherence, plan_words, latency_s]
 
 
 def experiment_name(version: str, model: str, stamp: str) -> str:
@@ -193,9 +127,9 @@ def main() -> int:
     # One process per version (a tracer provider can only be made global once per process).
     rc = 0
     for v in versions:
-        cmd = [sys.executable, __file__, "--versions", v, "--stamp", args.stamp, "--dataset", args.dataset]
+        cmd = [sys.executable, "-m", __spec__.name, "--versions", v, "--stamp", args.stamp, "--dataset", args.dataset]
         cmd += ["--model", args.model] if args.model else []
-        rc |= subprocess.call(cmd + (["--dry-run"] if args.dry_run else []))
+        rc |= subprocess.call(cmd + (["--dry-run"] if args.dry_run else []), cwd=ROOT)
     return rc
 
 

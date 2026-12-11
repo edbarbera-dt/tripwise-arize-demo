@@ -8,20 +8,20 @@ integration pointing at a proxy that forwards to Foundry's `.../providers/micros
 did not work: Arize calls `/systemone` and LiteLLM's built-in route answered
 `Invalid model name passed in model=Decision-1.1` instead of forwarding. This file is kept as the
 definition to push once Arize supports Foundry-hosted Decision models; nothing imports it, and
-`experiments.py` does not use it. The Arize evaluator and `LiteLLM-Foundry` integration still
+the experiments do not use it. The Arize evaluator and `LiteLLM-Foundry` integration still
 exist but are unused, and there is no online task.
 
 Decision-1.1 is not a chat model. It takes one `state` (text) and a list of typed questions
 (BOOLEAN / CHOICE / SCORE) and returns one result per question, so a single call replaces several
 LLM-judge prompts. It runs on spans only, so it is an Arize online eval on `travel_plan` spans; it
-is not called from experiments.py.
+is not called from the experiments.
 
 Column mappings (state template placeholders -> span attributes), same as "Plan Groundedness":
     input   -> attributes.input.value                  (traveller message)
     context -> attributes.metadata.specialist_briefs   (what the specialists found)
     output  -> attributes.output.value                 (final plan)
 
-Keep STATE_TEMPLATE and QUESTIONS in sync with the Arize evaluator. `python -m travel.decision_eval`
+Keep STATE_TEMPLATE and QUESTIONS in sync with the Arize evaluator. `python -m arize_config.evaluators.plan_decision_check`
 prints both; `--questions` / `--state` print only one, ready to pass to
 `ax evaluators create-evaluator[-version] decision-judge`.
 """
