@@ -43,3 +43,6 @@ eval_results.csv
 
 # Local RAG index (rebuild with: python -m travel.rag)
 .chroma/
+
+# Design tool state
+.impeccable/
