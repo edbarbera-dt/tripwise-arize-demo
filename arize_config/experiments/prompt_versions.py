@@ -15,7 +15,7 @@ Each prompt version / model runs in its own process: the experiment's tracer pro
 the global one so the LangGraph spans land in the experiment's trace project.
 
 Run:  .venv/bin/python -m arize_config.experiments.prompt_versions          # v1 and v2, uploaded to Arize
-      .venv/bin/python -m arize_config.experiments.prompt_versions --versions v1,v2,v3,v4 --dataset travel-planner-edge-cases
+      .venv/bin/python -m arize_config.experiments.prompt_versions --versions v1,v2,v3,v4 --dataset travelwise-edge-cases
       .venv/bin/python -m arize_config.experiments.prompt_versions --versions v2 --model vercel:openai/gpt-4o-mini
       .venv/bin/python -m arize_config.experiments.prompt_versions --dry-run   # 3 rows, nothing uploaded
 Model comparison: arize_config/experiments/models.py.

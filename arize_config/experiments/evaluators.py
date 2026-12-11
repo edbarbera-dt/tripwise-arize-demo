@@ -30,7 +30,7 @@ def plan_groundedness(dataset_row, experiment_output) -> EvaluationResult:
 
 def constraint_adherence(dataset_row, experiment_output) -> EvaluationResult:
     expected = dataset_row.get("expected_behavior")
-    if not expected:  # dataset without expected_behavior (e.g. travel-planner-requests)
+    if not expected:  # dataset without expected_behavior (e.g. travelwise-requests)
         return EvaluationResult(score=None, label=None, explanation="no expected_behavior for this row")
     out = judge_adherence(
         dataset_row["request"], dataset_row.get("constraints") or "", expected, experiment_output["plan"]

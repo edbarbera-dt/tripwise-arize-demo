@@ -1,5 +1,5 @@
 ---
-name: Travel planner
+name: Travelwise
 description: A multi-agent trip planner whose specialists report in on a split-flap departure board.
 colors:
   board: "#111214"
@@ -132,7 +132,7 @@ components:
     padding: "1px 8px"
 ---
 
-# Design System: Travel planner
+# Design System: Travelwise
 
 ## Overview
 

@@ -1,6 +1,6 @@
 """Plan Groundedness: is every fact in the supervisor's final plan backed by a specialist brief?
 
-Arize: evaluator "Plan Groundedness" + online eval task on `travel_plan` spans (one per turn).
+Arize: evaluator "Plan Groundedness" + online eval task on `travelwise_plan` spans (one per turn).
 Locally: scores every experiment run (`arize_config/experiments/evaluators.py`), same template and judge.
 Catches: the supervisor inventing venues, prices or times (e.g. when Tavily/SerpAPI are down).
 """
@@ -39,14 +39,14 @@ EVALUATOR = TemplateEvaluator(
     eval_column="plan_groundedness",
     description=(
         "Judges whether every venue, price, flight, hotel, time and weather figure in the supervisor's "
-        "final plan comes from the specialist briefs. Runs on travel_plan spans."
+        "final plan comes from the specialist briefs. Runs on travelwise_plan spans."
     ),
     template=TEMPLATE,
     labels={"grounded": 1.0, "ungrounded": 0.0},
     explanation_hint="Starts with 'Unsupported: ...' then one sentence of reasoning.",
     online=OnlineEval(
         task_name="Plan Groundedness",
-        query_filter="name = 'travel_plan'",
+        query_filter="name = 'travelwise_plan'",
         column_mappings={
             "input": "attributes.input.value",  # traveller message
             "context": "attributes.metadata.specialist_briefs",  # what the specialists found

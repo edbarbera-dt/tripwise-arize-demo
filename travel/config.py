@@ -14,7 +14,7 @@ from pathlib import Path
 from langchain_openai import ChatOpenAI
 
 ROOT = Path(__file__).resolve().parent.parent
-PROJECT_NAME = "travel-planner"
+PROJECT_NAME = "travelwise"
 
 # --- Vercel AI Gateway ---------------------------------------------------------
 VERCEL_MODEL = "nvidia/nemotron-3.5-lightning-free"

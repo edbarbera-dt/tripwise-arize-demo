@@ -1,4 +1,4 @@
-// Travel planner page: a split-flap board of specialist agents above a conversation.
+// Travelwise page: a split-flap board of specialist agents above a conversation.
 
 const AGENTS = [
   { id: "weather_agent", name: "Weather", flap: "WEATHER", task: "Forecast per day", source: "Open-Meteo" },
@@ -18,7 +18,7 @@ const EXAMPLES = [
 
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const $ = (sel) => document.querySelector(sel);
-const STORE = "travel-planner:v1";
+const STORE = "travelwise:v1";
 
 // ---------- Split-flap cells ----------
 const FLAP_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -65,7 +65,8 @@ function setFlaps(el, text, { width = Number(el.dataset.width) || text.length, t
 }
 
 // ---------- Fault injection ----------
-const FAULT_KEY = "travel-planner.faults";
+const FAULT_KEY = "travelwise.faults";
+const OLD_FAULT_KEY = "travel-planner.faults"; // before the Travelwise rename; read once, then dropped
 const FAULT_LABELS = {
   tool_errors: ["Tool errors", "APIs and the city guide fail (503, timeout, 429)."],
   bad_data: ["Bad tool data", "Wrong-city weather and guide entries, fake prices."],
@@ -77,7 +78,8 @@ let faults = null; // { enabled: [...], rate } once /api/meta has loaded
 
 function loadFaults(defaults) {
   try {
-    const saved = JSON.parse(localStorage.getItem(FAULT_KEY));
+    const saved = JSON.parse(localStorage.getItem(FAULT_KEY) ?? localStorage.getItem(OLD_FAULT_KEY));
+    localStorage.removeItem(OLD_FAULT_KEY);
     if (saved && Array.isArray(saved.enabled)) return saved;
   } catch {}
   return defaults;

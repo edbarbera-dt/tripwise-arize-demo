@@ -1,4 +1,4 @@
-"""Travel planner CLI.
+"""Travelwise CLI: the travel planner in the terminal.
 
   .venv/bin/python plan.py "3 days in Lisbon next week, into food and wellness, mid budget"
   .venv/bin/python plan.py            # interactive chat (type 'quit' to exit)
@@ -30,7 +30,7 @@ def run_turn(planner, message: str, thread_id: str, fault_config: faults.FaultCo
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Travel planner CLI")
+    parser = argparse.ArgumentParser(description="Travelwise CLI")
     parser.add_argument("message", nargs="*", help="one-shot request; omit for interactive chat")
     parser.add_argument("--faults", help=f"comma list of {', '.join(faults.FAULT_TYPES)}, or 'none'")
     parser.add_argument("--fault-rate", type=float, help="chance per turn per fault type (0-1)")
@@ -53,7 +53,7 @@ def main() -> int:
         if args.message:
             run_turn(planner, " ".join(args.message), thread_id, fault_config)
             return 0
-        print("Travel planner. Where do you want to go? ('quit' to exit)")
+        print("Travelwise. Where do you want to go? ('quit' to exit)")
         while True:
             try:
                 message = input("> ").strip()

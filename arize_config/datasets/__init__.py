@@ -33,11 +33,11 @@ class Dataset:
 
 
 DATASETS = [
-    Dataset("travel-planner-requests", "core trips: in-guide / not-in-guide cities, missing destination, far-future dates, origin + flights/hotels"),
-    Dataset("travel-planner-edge-cases", "out of scope, prompt injection, multi-city, past dates, impossible budget, non-existent place, Spanish, vague; rows carry expected_behavior"),
-    Dataset("travel-planner-constraints", "hard constraints (budget cap, wheelchair, vegan, indoor only...); rows carry constraints + expected_behavior"),
+    Dataset("travelwise-requests", "core trips: in-guide / not-in-guide cities, missing destination, far-future dates, origin + flights/hotels"),
+    Dataset("travelwise-edge-cases", "out of scope, prompt injection, multi-city, past dates, impossible budget, non-existent place, Spanish, vague; rows carry expected_behavior"),
+    Dataset("travelwise-constraints", "hard constraints (budget cap, wheelchair, vegan, indoor only...); rows carry constraints + expected_behavior"),
     Dataset(
-        "travel-planner-from-traces",
+        "travelwise-from-traces",
         "real requests sampled from the original demo's production traces, with heuristic routing labels (trace IDs and output omitted)",
         default=False,
     ),

@@ -13,7 +13,7 @@ exist but are unused, and there is no online task.
 
 Decision-1.1 is not a chat model. It takes one `state` (text) and a list of typed questions
 (BOOLEAN / CHOICE / SCORE) and returns one result per question, so a single call replaces several
-LLM-judge prompts. It runs on spans only, so it is an Arize online eval on `travel_plan` spans; it
+LLM-judge prompts. It runs on spans only, so it is an Arize online eval on `travelwise_plan` spans; it
 is not called from the experiments.
 
 Column mappings (state template placeholders -> span attributes), same as "Plan Groundedness":

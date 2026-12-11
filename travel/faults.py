@@ -29,7 +29,7 @@ How often
 
 Labels (so you can check which faults the evals caught)
   injected span:     tag.tags += "fault-injected", fault.type, fault.detail, event "fault_injected"
-  travel_plan span:  metadata.faults_enabled / faults_fired, tag "fault-injected" if any fired
+  travelwise_plan span:  metadata.faults_enabled / faults_fired, tag "fault-injected" if any fired
 """
 
 import os

@@ -15,7 +15,7 @@ Vercel nemotron model that was the app's previous default (needs VERCEL_AI_GATEW
 
 Run:  .venv/bin/python -m arize_config.experiments.models --dry-run
       .venv/bin/python -m arize_config.experiments.models --models azure:gpt-4.1-mini,azure:gpt-4.1 --prompt v2
-      .venv/bin/python -m arize_config.experiments.models --dataset travel-planner-edge-cases --prompt v4
+      .venv/bin/python -m arize_config.experiments.models --dataset travelwise-edge-cases --prompt v4
 """
 
 import argparse

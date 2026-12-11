@@ -1,4 +1,4 @@
-"""Supervisor prompt versions: Arize prompt "travel-planner-supervisor", one version per key.
+"""Supervisor prompt versions: Arize prompt "travelwise-supervisor", one version per key.
 
 The app uses DEFAULT_PROMPT_VERSION; experiments compare versions
 (`python -m arize_config.experiments.prompt_versions --versions v1,v2`).
@@ -8,7 +8,7 @@ variables {cities} and {today}. Add a version here, then run `python -m arize_co
 The specialist prompts stay in travel/agents.py: they are not versioned or synced to Arize.
 """
 
-PROMPT_NAME = "travel-planner-supervisor"
+PROMPT_NAME = "travelwise-supervisor"
 PROMPT_MODEL = "DeepSeek-V4.1-Flash"  # default model shown in Prompt Hub; the app uses the model in .env
 PROMPT_DESCRIPTION = "Lead travel planner (supervisor) system prompt. Variables: {cities}, {today}. Source: arize_config/prompts/supervisor.py"
 
@@ -35,7 +35,7 @@ SUPERVISOR_PROMPT_V1 = (
 )
 
 # v2: same structure, with explicit grounding and routing rules. Compared against v1 in
-# arize_config/experiments/prompt_versions.py (dataset travel-planner-requests).
+# arize_config/experiments/prompt_versions.py (dataset travelwise-requests).
 SUPERVISOR_PROMPT_V2 = (
     "You are the lead travel planner. You talk to the traveller and coordinate specialist "
     "agents, each available as a tool:\n"
@@ -92,7 +92,7 @@ SUPERVISOR_PROMPT_V3 = (
 
 # v4: v2 plus request triage and an explicit "Data gaps" section. Tests whether the planner
 # handles out-of-scope, injected, contradictory or multi-city requests safely and says plainly
-# what it could not find (the travel-planner-edge-cases dataset).
+# what it could not find (the travelwise-edge-cases dataset).
 SUPERVISOR_PROMPT_V4 = (
     "You are the lead travel planner. You talk to the traveller and coordinate specialist "
     "agents, each available as a tool:\n"

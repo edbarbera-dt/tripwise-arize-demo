@@ -21,7 +21,7 @@ JUDGE_PARAMS = {"temperature": 0}
 @dataclass(frozen=True)
 class OnlineEval:
     """An Arize online eval task: runs the evaluator continuously on matching spans of the
-    tracing project (`travel-planner`). Column mappings: template placeholder -> span attribute."""
+    tracing project (`travelwise`). Column mappings: template placeholder -> span attribute."""
 
     task_name: str
     query_filter: str

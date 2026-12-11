@@ -1,6 +1,6 @@
 """Multi-agent travel planner: a supervisor that delegates to specialist agents.
 
-    travel_planner (supervisor)
+    travelwise_planner (supervisor)
     ├── weather_agent     -> weather_forecast (Open-Meteo)
     ├── transport_agent   -> web_search (Tavily, keyless fallback)
     ├── travel_advisor    -> city_guide_search (ChromaDB RAG), web_search
@@ -119,7 +119,7 @@ def build_planner(checkpointer=None, prompt_version: str = DEFAULT_PROMPT_VERSIO
         system_prompt=prompt,
         checkpointer=checkpointer or InMemorySaver(),
         middleware=faults.MIDDLEWARE,
-        name="travel_planner",
+        name="travelwise_planner",
     )
     planner.prompt_version = prompt_version  # read by stream_plan for span metadata
     return planner
@@ -141,7 +141,7 @@ def stream_plan(
 ) -> Iterator[tuple[str, str]]:
     """Run one turn. Yields ("call", agent), ("done", agent) progress events, then ("answer", text).
 
-    The turn runs inside a `travel_plan` CHAIN span (parent of the LangGraph spans) with:
+    The turn runs inside a `travelwise_plan` CHAIN span (parent of the LangGraph spans) with:
       input.value / output.value       traveller message / final plan
       metadata.specialist_briefs       the briefs the plan should be grounded in
       metadata.agents_called           specialists called this turn
@@ -152,9 +152,9 @@ def stream_plan(
     """
     config = {"configurable": {"thread_id": thread_id}, "recursion_limit": 30}
     version = getattr(planner, "prompt_version", DEFAULT_PROMPT_VERSION)
-    tracer = trace.get_tracer("travel.planner")
+    tracer = trace.get_tracer("travelwise")
     with tracer.start_as_current_span(
-        "travel_plan",
+        "travelwise_plan",
         attributes={
             "openinference.span.kind": "CHAIN",
             "input.value": message,

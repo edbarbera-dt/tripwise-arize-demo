@@ -1,4 +1,4 @@
-# Tripwise: how it works
+# Travelwise: how it works
 
 > A travel-planning assistant. One **supervisor** agent delegates to four **specialist** agents,
 > and every step is traced and evaluated in **Arize AX**.
@@ -24,10 +24,10 @@
 ```mermaid
 flowchart LR
     U(["Traveller"])
-    subgraph App["Tripwise app"]
+    subgraph App["Travelwise app"]
         UI["Web UI<br/>server.py + web/"]
         CLI["CLI<br/>plan.py"]
-        P["travel_planner<br/>supervisor + 4 specialists"]
+        P["travelwise_planner<br/>supervisor + 4 specialists"]
     end
     subgraph Ext["Outside services"]
         LLM["LLM<br/>Azure AI Foundry<br/>or Vercel AI Gateway"]
@@ -58,7 +58,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    S{{"travel_planner<br/>supervisor"}}
+    S{{"travelwise_planner<br/>supervisor"}}
 
     S -->|ask_weather_agent| W["weather_agent"]
     S -->|ask_transport_agent| T["transport_agent"]
@@ -101,7 +101,7 @@ sequenceDiagram
     participant AX as Arize AX
 
     U->>UI: "3 days in Lisbon, food + wellness"
-    UI->>S: stream_plan() opens travel_plan span
+    UI->>S: stream_plan() opens travelwise_plan span
     S->>Sp: ask_* calls, in parallel
     Sp->>X: tool calls
     X-->>Sp: data, or fallback result
@@ -172,8 +172,8 @@ Code: `travel/tools.py`, `travel/serpapi.py`, `travel/fallback.py`.
 ### Span tree of one turn
 
 ```
-travel_plan                      CHAIN   root, one per turn, session.id = chat thread
-└── travel_planner               LangGraph supervisor
+travelwise_plan                      CHAIN   root, one per turn, session.id = chat thread
+└── travelwise_planner               LangGraph supervisor
     ├── ask_weather_agent
     │   └── weather_forecast
     │       ├── Open-Meteo geocoding         external-api
@@ -192,7 +192,7 @@ travel_plan                      CHAIN   root, one per turn, session.id = chat t
 
 | Span | Attributes |
 |---|---|
-| `travel_plan` | `input.value` = traveller message · `output.value` = final plan · `metadata.specialist_briefs` (all briefs in thread) · `metadata.agents_called` · `metadata.prompt_version` · `metadata.faults_*` · `session.id` |
+| `travelwise_plan` | `input.value` = traveller message · `output.value` = final plan · `metadata.specialist_briefs` (all briefs in thread) · `metadata.agents_called` · `metadata.prompt_version` · `metadata.faults_*` · `session.id` |
 | Any span inside a specialist | `metadata.traveller_message` (traveller's own words) |
 | RETRIEVER | `metadata.search_city`, `metadata.search_categories`. Out-of-guide cities skip retrieval, so every RETRIEVER span is a real search |
 | Third-party call (`external_call`) | tag `external-api` · `external.service` · `external.operation` · `external.billable` · `external.cache_hit` · `external.result_count` · `external.fallback_for` / `external.fallback_reason` · `external.quota_exhausted` |
@@ -209,7 +209,7 @@ Run continuously in Arize AX. Judge = **DeepSeek-V4.1-Flash** via the `Azure-LLM
 ```mermaid
 flowchart LR
     R["RETRIEVER spans"] --> E1["City Guide RAG Relevance"]
-    TP["travel_plan spans<br/>name = 'travel_plan'"] --> E2["Plan Groundedness"]
+    TP["travelwise_plan spans<br/>name = 'travelwise_plan'"] --> E2["Plan Groundedness"]
     E1 --> L1(["relevant?"])
     E2 --> L2(["grounded / ungrounded"])
 ```
@@ -217,7 +217,7 @@ flowchart LR
 | Eval | Runs on | Pass when | Catches |
 |---|---|---|---|
 | City Guide RAG Relevance | RETRIEVER spans | at least one entry delivers the query's topic without clashing with traveller constraints | bad retrieval |
-| Plan Groundedness | `travel_plan` spans | every venue, price, flight, hotel, time and weather figure in the plan appears in a specialist brief | supervisor inventing details (e.g. Tavily/SerpAPI down) |
+| Plan Groundedness | `travelwise_plan` spans | every venue, price, flight, hotel, time and weather figure in the plan appears in a specialist brief | supervisor inventing details (e.g. Tavily/SerpAPI down) |
 | ~~Plan Decision Check~~ | — | **disabled** | see note below |
 
 - All online evals are defined in [`arize_config/evaluators/`](arize_config/README.md), one file each, with
@@ -267,10 +267,10 @@ Source in `arize_config/datasets/`, one JSON file per dataset, created with `pyt
 
 | Dataset | Rows | Content |
 |---|--:|---|
-| `travel-planner-requests` | 15 | core scenarios |
-| `travel-planner-edge-cases` | 14 | out of scope, injection, multi-city, past dates… with `expected_behavior` |
-| `travel-planner-constraints` | 10 | hard constraints (budget cap, wheelchair, vegan…) with `constraints` + `expected_behavior` |
-| `travel-planner-from-traces` | 17 | real requests from traces |
+| `travelwise-requests` | 15 | core scenarios |
+| `travelwise-edge-cases` | 14 | out of scope, injection, multi-city, past dates… with `expected_behavior` |
+| `travelwise-constraints` | 10 | hard constraints (budget cap, wheelchair, vegan…) with `constraints` + `expected_behavior` |
+| `travelwise-from-traces` | 17 | real requests from traces |
 
 ### Evaluators
 
@@ -340,7 +340,7 @@ At 0.5 per point, some calls stay healthy, so fallbacks still run.
 | Span | Gets |
 |---|---|
 | Span where fault fired | tag `fault-injected` · `fault.injected` · `fault.type` · `fault.detail` · event `fault_injected` |
-| `travel_plan` | `metadata.faults_enabled` · `metadata.faults_fired` · `metadata.fault_details` · `metadata.fault_rate` · tag `fault-injected` if any fired |
+| `travelwise_plan` | `metadata.faults_enabled` · `metadata.faults_fired` · `metadata.fault_details` · `metadata.fault_rate` · tag `fault-injected` if any fired |
 
 Judges don't read these fields. To see which faults the evals caught, filter on the tag.
 The hallucination override is not a prompt version: `metadata.prompt_version` still shows the real one,
@@ -402,7 +402,7 @@ tripwise-arize-demo/
 │   ├── prompts/supervisor.py  supervisor prompt v1–v4 (Prompt Hub)
 │   └── experiments/         prompt / model experiments and their scores
 └── travel/
-    ├── agents.py            specialists, supervisor + specialist wiring, stream_plan() (travel_plan span)
+    ├── agents.py            specialists, supervisor + specialist wiring, stream_plan() (travelwise_plan span)
     ├── tools.py             city_guide_search, weather_forecast, web_search, flight_search, hotel_search
     ├── serpapi.py           SerpAPI client, quota check, fallback signal
     ├── fallback.py          keyless fallbacks: DuckDuckGo, then LLM knowledge

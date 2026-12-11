@@ -1,6 +1,6 @@
 """LLM-as-judge evaluators that setup can create in Arize. One file per evaluator.
 
-    plan_groundedness.py         online eval on travel_plan spans + experiments
+    plan_groundedness.py         online eval on travelwise_plan spans + experiments
     city_guide_rag_relevance.py  online eval on RETRIEVER spans
     constraint_adherence.py      experiments (rows with expected_behavior)
     plan_decision_check.py       DISABLED Decision Judge eval, see its docstring (not listed here)

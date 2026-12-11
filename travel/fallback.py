@@ -22,7 +22,7 @@ from travel.tracing import external_call, record_output
 
 DDG_URL = "https://html.duckduckgo.com/html/"
 TIMEOUT = 15
-_UA = "Mozilla/5.0 (compatible; travel-planner-demo)"
+_UA = "Mozilla/5.0 (compatible; travelwise-demo)"
 
 _RESULT = re.compile(
     r'<a[^>]+class="result__a"[^>]+href="(?P<href>[^"]+)"[^>]*>(?P<title>.*?)</a>'

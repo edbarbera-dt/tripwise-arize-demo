@@ -78,7 +78,7 @@ async def plan(request: Request):
         loop.call_soon_threadsafe(queue.put_nowait, event)
 
     def run():
-        # The whole turn runs on one thread so the travel_plan span opens and closes
+        # The whole turn runs on one thread so the travelwise_plan span opens and closes
         # in the same OpenTelemetry context.
         try:
             planner = get_planner()

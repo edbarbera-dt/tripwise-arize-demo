@@ -1,4 +1,4 @@
-# Tripwise: AI travel planner
+# Travelwise: AI travel planner
 
 Type a trip ("3 days in Lisbon, food and wellness, mid budget") and a team of AI agents plans it:
 weather, getting around, things to do, flights and hotels. It runs on your computer and opens in your browser.
@@ -67,7 +67,7 @@ logged in (`ax profiles create`), choose what to create in your space:
 
 It shows a menu (sensible items pre-selected), asks before changing anything, and can be rerun at any time.
 `--list` shows the catalogue, `--dry-run` prints the `ax` commands without running them. Online evals need the
-`travel-planner` project, which appears after the app sends its first trace: run a plan first.
+`travelwise` project, which appears after the app sends its first trace: run a plan first.
 
 ## Fault injection (demo errors and bad answers)
 
@@ -100,13 +100,13 @@ What exists in the maintainers' Arize space (EU). The definitions are in [`arize
 
 | Arize object | Type | Source in code | Last synced |
 |---|---|---|---|
-| travel-planner-requests | dataset, 15 rows | `arize_config/datasets/travel-planner-requests.json` | 2026-12-11 |
-| travel-planner-edge-cases | dataset, 14 rows | `arize_config/datasets/travel-planner-edge-cases.json` | 2026-12-11 |
-| travel-planner-constraints | dataset, 10 rows | `arize_config/datasets/travel-planner-constraints.json` | 2026-12-11 |
-| travel-planner-from-traces | dataset, 17 rows | `arize_config/datasets/travel-planner-from-traces.json` | 2026-12-11 |
-| Plan Groundedness | evaluator (template), v2, + online task on `travel_plan` spans | `arize_config/evaluators/plan_groundedness.py` | 2026-12-11 |
+| travelwise-requests | dataset, 15 rows | `arize_config/datasets/travelwise-requests.json` | 2026-12-11 |
+| travelwise-edge-cases | dataset, 14 rows | `arize_config/datasets/travelwise-edge-cases.json` | 2026-12-11 |
+| travelwise-constraints | dataset, 10 rows | `arize_config/datasets/travelwise-constraints.json` | 2026-12-11 |
+| travelwise-from-traces | dataset, 17 rows | `arize_config/datasets/travelwise-from-traces.json` | 2026-12-11 |
+| Plan Groundedness | evaluator (template), v2, + online task on `travelwise_plan` spans | `arize_config/evaluators/plan_groundedness.py` | 2026-12-11 |
 | City Guide RAG Relevance | evaluator (template), v7, + online task on RETRIEVER spans | `arize_config/evaluators/city_guide_rag_relevance.py` | 2026-12-11 |
 | Constraint Adherence | evaluator (template), v1 | `arize_config/evaluators/constraint_adherence.py` | 2026-12-11 |
-| travel-planner-supervisor | prompt, versions v1–v4 labelled `v1`–`v4` | `arize_config/prompts/supervisor.py` | 2026-12-11 |
+| travelwise-supervisor | prompt, versions v1–v4 labelled `v1`–`v4` | `arize_config/prompts/supervisor.py` | 2026-12-11 |
 | Plan Decision Check | evaluator (Decision Judge), v1, unused | `arize_config/evaluators/plan_decision_check.py` (disabled) | 2026-12-10 |
 | LiteLLM-Foundry | AI integration (LITELLM), model `Decision-1.1`, unused; its tunnel URL is dead | n/a | 2026-12-10 |

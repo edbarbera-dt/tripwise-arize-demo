@@ -19,9 +19,9 @@ Arize objects anywhere else. `python -m arize_config.setup` creates or updates t
 |---|---|---|
 | `arize_config/datasets/<name>.json` (+ `DATASETS`) | dataset `<name>` | `setup --only <name> [--update]` |
 | `arize_config/evaluators/<x>.py` `EVALUATOR` (template, labels, judge in `base.py`) | evaluator, new version per change | `setup --only <key> --update` |
-| `EVALUATOR.online` (filter + column mappings) | online eval task in project `travel-planner` | `setup --only online-<key>` (setup never edits a running task: use `ax tasks update`) |
+| `EVALUATOR.online` (filter + column mappings) | online eval task in project `travelwise` | `setup --only online-<key>` (setup never edits a running task: use `ax tasks update`) |
 | `arize_config/experiments/evaluators.py` code evaluators (`correct_routing`, `plan_words`, `latency_s`) | code evaluator, if Arize supports the check; otherwise listed under "Not representable" below | `ax evaluators create-evaluator` |
-| `SUPERVISOR_PROMPTS` in `arize_config/prompts/supervisor.py` | prompt `travel-planner-supervisor`, one version per `vN`, labelled `vN` | `setup --only prompts` |
+| `SUPERVISOR_PROMPTS` in `arize_config/prompts/supervisor.py` | prompt `travelwise-supervisor`, one version per `vN`, labelled `vN` | `setup --only prompts` |
 
 ### Rules
 
@@ -58,6 +58,16 @@ Arize objects anywhere else. `python -m arize_config.setup` creates or updates t
 - `travel-planner-from-traces` was only in Arize; local copy in `arize_config/datasets/` without the
   `observed_output`, `trace_id` and `trace_date` columns (links to the maintainers' traces).
 - Prompt `travel-planner-supervisor` created: versions v1–v4, labelled `v1`–`v4`, model `DeepSeek-V4.1-Flash`.
+
+### Renamed to Travelwise (2026-12-11)
+
+- App name is **Travelwise** everywhere (code, telemetry, web UI, Arize). The GitHub repo is still
+  `tripwise-arize-demo`. Spans: root `travelwise_plan`, supervisor agent `travelwise_planner`, tracer `travelwise`.
+- Project `travel-planner` renamed in place to `travelwise` (old traces and online tasks kept). The Plan
+  Groundedness task filter is now `name = 'travelwise_plan'`; traces before the rename have `travel_plan`.
+- Datasets renamed in place to `travelwise-requests`, `-edge-cases`, `-constraints`, `-from-traces` (experiments kept).
+- Prompt `travelwise-supervisor` created (v1–v4, labelled). The old `travel-planner-supervisor` prompt is
+  left in Arize, unused: delete it only if the user asks.
 
 ### Not representable in Arize
 
