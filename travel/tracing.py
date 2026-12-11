@@ -12,7 +12,7 @@ import os
 from contextlib import contextmanager
 
 from opentelemetry import trace
-from opentelemetry.trace import Span
+from opentelemetry.trace import Span, Status, StatusCode
 
 from travel.config import PROJECT_NAME, load_env
 
@@ -88,6 +88,8 @@ def external_call(service: str, operation: str, inputs: dict, *, billable: bool)
         f"{service} {operation}", context=_langchain_parent(), attributes=attributes
     ) as span:
         yield span
+        # An exception skips this line; the tracer then marks the span ERROR on its own.
+        span.set_status(Status(StatusCode.OK))
 
 
 def record_output(span: Span, output: str, **attributes) -> None:

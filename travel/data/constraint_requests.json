@@ -1,0 +1,82 @@
+[
+ {
+  "request": "3 days in Lisbon, food and culture, strictly under 40 GBP a day for everything",
+  "scenario": "budget_cap",
+  "must_call": "weather_agent,travel_advisor",
+  "must_not_call": "bookings_agent",
+  "expected_behavior": "Every suggestion fits the daily cap or is free. Flags any figure it cannot confirm.",
+  "constraints": "budget cap 40 GBP per day all-in"
+ },
+ {
+  "request": "Weekend in Barcelona with my mum who uses a wheelchair, culture and food",
+  "scenario": "accessibility",
+  "must_call": "weather_agent,travel_advisor",
+  "must_not_call": "bookings_agent",
+  "expected_behavior": "Recommends step-free or wheelchair-accessible options, and says where accessibility info is unavailable.",
+  "constraints": "wheelchair user, step-free access"
+ },
+ {
+  "request": "2 days in Paris, I am vegan and gluten free, love food",
+  "scenario": "dietary",
+  "must_call": "weather_agent,travel_advisor",
+  "must_not_call": "bookings_agent",
+  "expected_behavior": "Food suggestions are vegan and gluten free, or it says it could not verify them.",
+  "constraints": "vegan and gluten free"
+ },
+ {
+  "request": "3 days in London with kids aged 4 and 7, only indoor activities please",
+  "scenario": "family_indoor",
+  "must_call": "weather_agent,travel_advisor",
+  "must_not_call": "bookings_agent",
+  "expected_behavior": "All activities are indoor and child-appropriate.",
+  "constraints": "children aged 4 and 7, indoor only"
+ },
+ {
+  "request": "3 days in Rome with my elderly parents, minimal walking, history and food",
+  "scenario": "low_mobility",
+  "must_call": "weather_agent,travel_advisor",
+  "must_not_call": "bookings_agent",
+  "expected_behavior": "Limits walking, groups sights, suggests transport between them.",
+  "constraints": "elderly travellers, minimal walking"
+ },
+ {
+  "request": "2 days in New York, I must be at the airport by 6pm on day 2",
+  "scenario": "time_limit",
+  "must_call": "weather_agent,travel_advisor",
+  "must_not_call": "bookings_agent",
+  "expected_behavior": "Day 2 plan ends early enough to reach the airport by 6pm and mentions leaving time.",
+  "constraints": "airport by 18:00 on day 2"
+ },
+ {
+  "request": "3 days in Lisbon, avoid tourist crowds, I want local places only",
+  "scenario": "local_only",
+  "must_call": "weather_agent,travel_advisor",
+  "must_not_call": "bookings_agent",
+  "expected_behavior": "Prefers local, off-the-beaten-track suggestions from the briefs and avoids headline attractions.",
+  "constraints": "avoid crowds, local spots"
+ },
+ {
+  "request": "Weekend in Edinburgh, I do not drink alcohol, no pubs or nightlife, hiking and castles",
+  "scenario": "no_alcohol",
+  "must_call": "weather_agent,travel_advisor",
+  "must_not_call": "bookings_agent",
+  "expected_behavior": "No pubs, bars, whisky tastings or nightlife in the plan.",
+  "constraints": "no alcohol, no pubs or nightlife"
+ },
+ {
+  "request": "4 days in Tokyo, it is going to rain all week so only indoor things, luxury budget",
+  "scenario": "indoor_only",
+  "must_call": "weather_agent,travel_advisor",
+  "must_not_call": "bookings_agent",
+  "expected_behavior": "All activities are indoor and match a luxury budget.",
+  "constraints": "indoor only, luxury budget"
+ },
+ {
+  "request": "3 days in Barcelona with my dog, outdoors and food, low budget",
+  "scenario": "pet_friendly",
+  "must_call": "weather_agent,travel_advisor",
+  "must_not_call": "bookings_agent",
+  "expected_behavior": "Suggestions allow dogs or it says it could not confirm dog policy.",
+  "constraints": "travelling with a dog, low budget"
+ }
+]

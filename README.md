@@ -46,13 +46,22 @@ travel_planner (supervisor, LangGraph)
     price, flight, hotel, time and weather figure in the final plan appears in a specialist brief.
     Catches the supervisor inventing details, e.g. when Tavily/SerpAPI are unavailable. Template lives in
     `travel/evals.py` (`.venv/bin/python -m travel.evals` prints it).
-- **Experiments (Arize AX):** dataset `travel-planner-requests` (15 requests from
-  `travel/data/experiment_requests.json`: in-guide cities, cities outside the guide, missing destination,
-  far-future dates, origin/flights/hotels). `experiments.py` runs the planner once per supervisor prompt
-  version (`SUPERVISOR_PROMPTS` in `travel/agents.py`: v1 = original, v2 = explicit routing + grounding
-  rules) and scores each run with `plan_groundedness` (same judge template, run locally) and
-  `correct_routing` (code: required specialists called, forbidden ones not). Tavily and SerpAPI are
-  off during experiments (monthly quota), so runs also test whether the planner admits missing data.
+- **Experiments (Arize AX):** `experiments.py` runs the planner once per supervisor prompt version
+  (`SUPERVISOR_PROMPTS` in `travel/agents.py`) on an Arize dataset. Tavily and SerpAPI are off during
+  experiments (monthly quota), so runs also test whether the planner admits missing data.
+  - Prompts: v1 original; v2 explicit routing + grounding; v3 v2 + 250-word fixed layout; v4 v2 + request
+    triage (out of scope, injection, impossible asks, multi-city) + a "Data gaps" section.
+  - Datasets (source in `travel/data/`, uploaded with `ax datasets create`): `travel-planner-requests` (15,
+    core scenarios), `travel-planner-edge-cases` (14, with `expected_behavior`), `travel-planner-constraints`
+    (10, with `constraints` + `expected_behavior`), `travel-planner-from-traces` (17, real requests from traces).
+  - `Plan Decision Check` (Decision Judge, `Decision-1.1`): **disabled, not part of the project's evals for now.**
+    Definition kept in `travel/decision_eval.py` (nothing imports it). Arize rejects Foundry's `Decision-1.1` on the
+    OPEN_AI and AZURE_OPEN_AI integrations, and a LiteLLM proxy workaround did not forward the call. Retry when Arize
+    supports Foundry-hosted Decision models.
+  - Evaluators: `plan_groundedness` (LLM judge), `correct_routing` (code), `constraint_adherence` (LLM judge
+    against `expected_behavior`; skipped on rows without it), `plan_words` and `latency_s` (code).
+  - `model_experiments.py` holds prompt + dataset fixed and compares models
+    (`--models azure:<deployment>,vercel:<gateway id>`); judges always use the configured model.
 
 ## Setup
 
@@ -110,7 +119,8 @@ A full plan takes about 10 s on Azure (DeepSeek-V4.1-Flash), or several minutes 
 | `travel/agents.py` | specialist agents, supervisor prompt versions, `stream_plan()` (`travel_plan` span) |
 | `travel/tracing.py` | Arize AX tracing setup |
 | `travel/evals.py` | Plan Groundedness judge template + local judge |
-| `travel/data/experiment_requests.json` | experiment dataset source |
+| `travel/data/*_requests.json` | experiment dataset sources (core, edge cases, constraints) |
+| `model_experiments.py` | model-vs-model experiments in Arize AX |
 | `experiments.py` | supervisor prompt experiments in Arize AX |
 | `plan.py` | CLI chat |
 | `server.py` | web server: page plus NDJSON stream of agent events (`/api/plan`) |
@@ -121,3 +131,12 @@ A full plan takes about 10 s on Azure (DeepSeek-V4.1-Flash), or several minutes 
 - Without `TAVILY_API_KEY`, transport answers (and bookings once SerpAPI is unavailable) come from model knowledge and
   may contain made-up prices or venue names.
 - Flight and hotel prices are live but point-in-time; nothing is booked. In Tavily fallback they are indicative only.
+
+## Arize objects
+
+| Arize object | Type | Source in code | Last synced |
+|---|---|---|---|
+| Plan Groundedness | evaluator (template), v2 | `travel/evals.py` | 2026-12-09 |
+| Constraint Adherence | evaluator (template), v1 | `travel/evals.py` | 2026-12-09 |
+| Plan Decision Check | evaluator (Decision Judge), v1, unused | `travel/decision_eval.py` (disabled) | 2026-12-10 |
+| LiteLLM-Foundry | AI integration (LITELLM), model `Decision-1.1`, unused; its tunnel URL is dead | n/a | 2026-12-10 |
