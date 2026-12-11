@@ -26,6 +26,7 @@
   --cell-font: 18px;
   --pad-x: 48px;
   --side-w: 260px;
+  --rail-w: 280px;
   --radius: 6px;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -126,9 +127,10 @@ button { font: inherit; cursor: pointer; }
 /* ---------- Hall ---------- */
 .hall {
   display: grid;
-  grid-template-columns: var(--side-w) minmax(0, 1fr);
+  grid-template-columns: var(--side-w) minmax(0, 1fr) var(--rail-w);
   min-height: 0;
 }
+.rail { border-right: 0; border-left: 1px solid var(--rule); }
 .side {
   border-right: 1px solid var(--rule);
   padding: 24px;
@@ -146,6 +148,37 @@ button { font: inherit; cursor: pointer; }
 }
 .side-note { margin: 0; font-size: 14px; color: var(--ink-3); }
 .side-foot { margin-top: auto; }
+
+/* ---------- Fault injection ---------- */
+.side section.faults[hidden] { display: none; } /* .side section sets display: grid, which beats [hidden] */
+.rail:not(:has(.faults:not([hidden]))) { visibility: hidden; } /* keep the column, hide the empty rule */
+.fault-list { display: grid; gap: 2px; }
+.fault {
+  display: grid; grid-template-columns: auto 1fr; gap: 0 10px; align-items: start;
+  padding: 4px 0; cursor: pointer;
+}
+.fault input {
+  appearance: none; margin: 3px 0 0; width: 30px; height: 18px; border-radius: 9px;
+  background: var(--rule); position: relative; cursor: pointer;
+  transition: background-color 150ms var(--ease-out);
+}
+.fault input::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--paper); transition: transform 150ms var(--ease-out);
+}
+.fault input:checked { background: var(--red); }
+.fault input:checked::after { transform: translateX(12px); }
+.fault-name { font-size: 15px; font-weight: 500; line-height: 1.4; }
+.fault-desc { grid-column: 2; font-size: 13px; color: var(--ink-3); line-height: 1.35; }
+.fault-rate { display: flex; justify-content: space-between; font-size: 14px; color: var(--ink-2); margin-top: 4px; }
+.fault-rate output { font-family: var(--mono); font-size: 13px; }
+#fault-rate { width: 100%; accent-color: var(--red); margin: 0; }
+.faults:not(.is-on) #fault-rate, .faults:not(.is-on) .fault-rate { opacity: 0.5; }
+.fault-badge {
+  font: 600 12px var(--sans); letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--board); background: var(--red); border-radius: 4px; padding: 3px 8px;
+}
+.fault-badge[hidden] { display: none; }
 .side-foot .mono { margin: 0; color: var(--ink-2); }
 
 .new-trip {
@@ -280,7 +313,11 @@ button { font: inherit; cursor: pointer; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1100px) {
-  :root { --pad-x: 28px; --side-w: 220px; }
+  :root { --pad-x: 28px; --side-w: 220px; --rail-w: 240px; }
+}
+@media (max-width: 980px) {
+  .hall { grid-template-columns: var(--side-w) minmax(0, 1fr); }
+  .rail { display: none; } /* too narrow for three columns; the board badge still shows faults are on */
 }
 @media (max-width: 860px) {
   :root { --pad-x: 16px; --cell-w: 12px; --cell-h: 18px; --cell-font: 10px; }

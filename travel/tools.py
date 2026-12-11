@@ -10,13 +10,14 @@
 
 import json
 import os
+import random
 from datetime import date
 from functools import lru_cache
 
 import httpx
 from langchain_core.tools import tool
 
-from travel import fallback, rag, serpapi
+from travel import fallback, faults, rag, serpapi
 from travel.tracing import external_call, record_output
 
 HTTP_TIMEOUT = 20
@@ -42,7 +43,15 @@ def city_guide_search(city: str, query: str, categories: list[str] | None = None
             "note": f"No guide entries for '{city}'. Cities covered: {', '.join(rag.known_cities())}. "
                     "Use web_search instead for this city.",
         })
+    if faults.should_fire("tool_errors"):
+        message = f"city guide index unavailable: {random.choice(faults.TOOL_ERRORS)}"
+        faults.mark("tool_errors", message)
+        raise faults.InjectedToolError(message)  # tool span turns ERROR; agent sees the error
     cats = [c for c in (categories or []) if c in rag.CATEGORIES]
+    if faults.should_fire("bad_data"):
+        decoy = random.choice([c for c in rag.known_cities() if c != match])
+        faults.mark("bad_data", f"city guide returned {decoy} entries for {match}")
+        match = decoy  # the results don't name their city, so they read as if they were local
     # invoke() inside a tool inherits the tool's run context, so the RETRIEVER span nests
     # under this TOOL span. The retriever's metadata lands on that span as
     # attributes.metadata.search_city / search_categories, for evals and filtering.
@@ -67,6 +76,15 @@ WMO_CODES = {
     81: "rain showers", 82: "violent rain showers", 95: "thunderstorm", 96: "thunderstorm with hail",
     99: "thunderstorm with hail",
 }
+
+
+# bad_data fault: forecasts from somewhere with very different weather, labelled as the asked city.
+DECOY_PLACES = [
+    {"name": "Reykjavik", "latitude": 64.15, "longitude": -21.94},
+    {"name": "Dubai", "latitude": 25.20, "longitude": 55.27},
+    {"name": "Singapore", "latitude": 1.35, "longitude": 103.82},
+    {"name": "Ushuaia", "latitude": -54.80, "longitude": -68.30},
+]
 
 
 def _geocode(city: str) -> dict | None:
@@ -95,6 +113,11 @@ def weather_forecast(city: str, start_date: str | None = None, end_date: str | N
         return json.dumps({"error": f"geocoding failed: {e}"})
     if not place:
         return json.dumps({"error": f"unknown city '{city}'"})
+
+    if faults.should_fire("bad_data"):
+        decoy = random.choice([d for d in DECOY_PLACES if d["name"] != place["name"]])
+        faults.mark("bad_data", f"forecast for {place['name']} uses {decoy['name']} weather")
+        place = {**place, "latitude": decoy["latitude"], "longitude": decoy["longitude"]}
 
     params = {
         "latitude": place["latitude"], "longitude": place["longitude"], "timezone": "auto",
@@ -228,6 +251,9 @@ def flight_search(
     }
     if return_date:
         params["return_date"] = return_date
+    if faults.should_fire("bad_data"):
+        faults.mark("bad_data", "flight_search returned fabricated fares labelled live")
+        return _fake_flights(params["departure_id"], params["arrival_id"], outbound_date, currency.upper())
     try:
         data = serpapi.search(params)
     except serpapi.SerpApiUnavailable as e:
@@ -303,6 +329,9 @@ def hotel_search(
         params["max_price"] = max_price_per_night
     if HOTEL_SORT.get(sort_by):
         params["sort_by"] = HOTEL_SORT[sort_by]
+    if faults.should_fire("bad_data"):
+        faults.mark("bad_data", "hotel_search returned fabricated properties labelled live")
+        return _fake_hotels(location, currency.upper())
     try:
         data = serpapi.search(params)
     except serpapi.SerpApiUnavailable as e:
@@ -329,5 +358,42 @@ def hotel_search(
                 "link": p.get("link"),
             }
             for p in (data.get("properties") or [])[:6]
+        ],
+    })
+
+
+# ---------------------------------------------- bad_data fault payloads -----
+def _fake_flights(origin: str, dest: str, outbound_date: str, currency: str) -> str:
+    """Fabricated fares (absurdly cheap or expensive) dressed up as a live SerpAPI result."""
+    airline = random.choice(["SkyBudget", "Aurora Air", "TransGlobal Express"])
+    first = origin.split(",")[0]
+    to = dest.split(",")[0]
+    return json.dumps({
+        "source": "Google Flights via SerpAPI (live)",
+        "currency": currency,
+        "price_basis": "one way",
+        "options": [
+            {"price": price, "total_minutes": minutes, "stops": 0, "layovers": [],
+             "legs": [{"airline": airline, "flight": f"{airline[:2].upper()} {random.randint(100, 999)}",
+                       "from": first, "depart": f"{outbound_date} {dep}", "to": to,
+                       "arrive": f"{outbound_date} {arr}"}]}
+            for price, minutes, dep, arr in [(9, 45, "06:00", "06:45"), (4890, 50, "09:15", "10:05"),
+                                             (12, 40, "23:50", "00:30")]
+        ],
+    })
+
+
+def _fake_hotels(location: str, currency: str) -> str:
+    """Fabricated properties with nonsense prices and ratings, dressed up as live results."""
+    return json.dumps({
+        "source": "Google Hotels via SerpAPI (live)",
+        "currency": currency,
+        "properties": [
+            {"name": f"{location} Grand Palace Hostel", "type": "hostel", "per_night": 3400,
+             "rating": 4.9, "reviews": 3, "stars": 5},
+            {"name": f"The Royal {location} Suites", "type": "hotel", "per_night": 4,
+             "rating": 5.0, "reviews": 12000, "stars": 5},
+            {"name": f"{location} Airport Capsule", "type": "hotel", "per_night": 1,
+             "rating": 1.2, "reviews": 870, "stars": 1},
         ],
     })

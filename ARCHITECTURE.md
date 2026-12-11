@@ -65,6 +65,31 @@ travel_planner (supervisor, LangGraph)
   - `model_experiments.py` holds prompt + dataset fixed and compares models
     (`--models azure:<deployment>,vercel:<gateway id>`); judges always use the configured model.
 
+## Fault injection
+
+`travel/faults.py` breaks parts of a turn on purpose so Arize receives errors, slow spans and bad plans. Each type
+has its own switch:
+
+| Type | Where | What happens | Should be caught by |
+|---|---|---|---|
+| `tool_errors` | every third-party API span (`external_call`), `city_guide_search` | simulated 503 / timeout / 429; the span is ERROR, then the normal fallback runs (or the agent gets an error ToolMessage) | error-rate views, fallback spans |
+| `bad_data` | `weather_forecast`, `city_guide_search`, `flight_search`, `hotel_search` | weather from a decoy city, guide entries from another city, fabricated fares and hotels labelled live | City Guide RAG Relevance; Groundedness usually still passes (the plan repeats a bad brief) |
+| `hallucination` | supervisor system prompt (model middleware) | prompt override: invent venues and prices, or skip the specialists | Plan Groundedness, `correct_routing` |
+| `latency` | model calls and third-party calls | 3-10 s delay | latency views |
+| `llm_errors` | one model call per turn | simulated 429 / timeout / 500 on a failed `ChatOpenAI` LLM span; in a specialist the supervisor sees the failure, in the supervisor the turn fails | error-rate views |
+
+- **Switch:** `FAULTS` / `FAULT_RATE` in `.env` (default), the sidebar panel in the web UI (sent per request as
+  `faults` in `/api/plan`), or `plan.py --faults ... --fault-rate ...`. `experiments.py` always passes
+  `FaultConfig.off()`.
+- **Rate:** `FAULT_RATE` is the chance per turn that each enabled type is active. In an active turn each
+  injection point fires with probability 0.5 (`POINT_RATE`); `llm_errors` fires at most once.
+- **Labels:** the span where a fault fired gets tag `fault-injected`, `fault.injected`, `fault.type`,
+  `fault.detail` and a `fault_injected` event. The `travel_plan` span gets `metadata.faults_enabled`,
+  `metadata.faults_fired`, `metadata.fault_details`, `metadata.fault_rate`, and the tag if any fault fired.
+  The judges don't read these fields. To see which faults the evals caught, filter on the tag.
+- The hallucination override is not a supervisor prompt version; `metadata.prompt_version` still shows the
+  real one, so nothing extra is synced to Arize.
+
 ## Commands
 
 ```bash
@@ -107,6 +132,7 @@ A full plan takes about 10 s on Azure (DeepSeek-V4.1-Flash), or several minutes 
 | `travel/serpapi.py` | SerpAPI client with quota check and fallback signal |
 | `travel/agents.py` | specialist agents, supervisor prompt versions, `stream_plan()` (`travel_plan` span) |
 | `travel/tracing.py` | Arize AX tracing setup |
+| `travel/faults.py` | fault injection (types, per-turn draw, agent middleware, span labels) |
 | `travel/evals.py` | Plan Groundedness judge template + local judge |
 | `travel/data/*_requests.json` | experiment dataset sources (core, edge cases, constraints) |
 | `model_experiments.py` | model-vs-model experiments in Arize AX |

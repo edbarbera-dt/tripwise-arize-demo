@@ -57,6 +57,7 @@ from openinference.instrumentation.langchain import LangChainInstrumentor
 from travel.agents import SUPERVISOR_PROMPTS, build_planner, stream_plan
 from travel.config import load_env, model_name, provider, require_env
 from travel.evals import judge_adherence, judge_groundedness
+from travel.faults import FaultConfig
 from travel.rag import DB_PATH, build_index
 
 DEFAULT_DATASET = "travel-planner-requests"
@@ -72,7 +73,9 @@ def make_task(version: str):
     def task(dataset_row) -> dict:
         record: dict = {}
         started = time.perf_counter()
-        for _ in stream_plan(planner, dataset_row["request"], str(uuid.uuid4()), record=record):
+        # Fault injection is always off here, whatever FAULTS says in .env.
+        for _ in stream_plan(planner, dataset_row["request"], str(uuid.uuid4()), record=record,
+                             fault_config=FaultConfig.off()):
             pass
         record["latency_s"] = round(time.perf_counter() - started, 1)
         return record

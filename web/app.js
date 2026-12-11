@@ -64,6 +64,62 @@ function setFlaps(el, text, { width = Number(el.dataset.width) || text.length, t
   });
 }
 
+// ---------- Fault injection ----------
+const FAULT_KEY = "travel-planner.faults";
+const FAULT_LABELS = {
+  tool_errors: ["Tool errors", "APIs and the city guide fail (503, timeout, 429)."],
+  bad_data: ["Bad tool data", "Wrong-city weather and guide entries, fake prices."],
+  hallucination: ["Hallucinating planner", "Planner invents details or skips specialists."],
+  latency: ["Latency", "Model and API calls slowed by seconds."],
+  llm_errors: ["LLM errors", "One model call fails (429, timeout, 500)."],
+};
+let faults = null; // { enabled: [...], rate } once /api/meta has loaded
+
+function loadFaults(defaults) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(FAULT_KEY));
+    if (saved && Array.isArray(saved.enabled)) return saved;
+  } catch {}
+  return defaults;
+}
+
+function saveFaults() {
+  localStorage.setItem(FAULT_KEY, JSON.stringify(faults));
+  renderFaultState();
+}
+
+function renderFaultState() {
+  const on = faults.enabled.length > 0 && faults.rate > 0;
+  $("#faults").classList.toggle("is-on", on);
+  $("#fault-badge").hidden = !on;
+  $("#fault-badge").textContent = on ? `Faults ${Math.round(faults.rate * 100)}%` : "";
+  $("#fault-rate-out").textContent = `${Math.round(faults.rate * 100)}%`;
+}
+
+function renderFaults(types) {
+  $("#fault-list").replaceChildren(...types.map((type) => {
+    const [name, desc] = FAULT_LABELS[type] || [type, ""];
+    const label = document.createElement("label");
+    label.className = "fault";
+    const input = Object.assign(document.createElement("input"), {
+      type: "checkbox", role: "switch", checked: faults.enabled.includes(type),
+    });
+    input.addEventListener("change", () => {
+      faults.enabled = types.filter((t) => t === type ? input.checked : faults.enabled.includes(t));
+      saveFaults();
+    });
+    label.append(input,
+      Object.assign(document.createElement("span"), { className: "fault-name", textContent: name }),
+      Object.assign(document.createElement("span"), { className: "fault-desc", textContent: desc }));
+    return label;
+  }));
+  const rate = $("#fault-rate");
+  rate.value = faults.rate;
+  rate.addEventListener("input", () => { faults.rate = Number(rate.value); saveFaults(); });
+  $("#faults").hidden = false;
+  renderFaultState();
+}
+
 // ---------- State ----------
 let state = load() || fresh();
 let running = false;
@@ -318,7 +374,8 @@ async function submit(text) {
     const res = await fetch("/api/plan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: text, thread_id: state.threadId }),
+      // faults: null until /api/meta loads, so the server falls back to its .env default.
+      body: JSON.stringify({ message: text, thread_id: state.threadId, ...(faults && { faults }) }),
     });
     if (!res.ok || !res.body) throw new Error(`The server answered ${res.status}.`);
     const reader = res.body.getReader();
@@ -465,6 +522,11 @@ async function boot() {
     meta = await (await fetch("/api/meta")).json();
     $("#cities").replaceChildren(...meta.cities.map((c) => Object.assign(document.createElement("li"), { textContent: c })));
     $("#interests").replaceChildren(...meta.categories.map((c) => Object.assign(document.createElement("li"), { textContent: c })));
+    if (meta.faults) {
+      faults = loadFaults(meta.faults.default);
+      faults.enabled = faults.enabled.filter((t) => meta.faults.types.includes(t));
+      renderFaults(meta.faults.types);
+    }
   } catch {
     $("#cities").replaceChildren(Object.assign(document.createElement("li"), { textContent: "Could not load the guide list." }));
     meta = { cities: ["Could not load the guide list."], categories: [] };

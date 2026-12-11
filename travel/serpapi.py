@@ -53,12 +53,19 @@ def _check_quota() -> None:
 
 def search(params: dict) -> dict:
     """Run one SerpAPI search. Raises SerpApiUnavailable when we should fall back."""
-    global _exhausted_reason
     key = _key()
     _check_quota()
     if _exhausted_reason:
         raise SerpApiUnavailable(_exhausted_reason)
     query = {**params, "hl": "en", "gl": "uk"}
+    try:
+        return _search(params, query, key)
+    except httpx.HTTPError as e:  # incl. injected faults raised as the span opens
+        raise SerpApiUnavailable(f"SerpAPI request failed: {e}") from e
+
+
+def _search(params: dict, query: dict, key: str) -> dict:
+    global _exhausted_reason
     with external_call("SerpAPI", params.get("engine", "search"), query, billable=True) as span:
         try:
             r = httpx.get(SEARCH_URL, params={**query, "api_key": key}, timeout=TIMEOUT)

@@ -18,6 +18,7 @@
       <div class="board-meta">
         <span class="meta-item"><span class="meta-label">Time</span><span class="flaps" id="clock" data-width="5"></span></span>
         <span class="meta-item"><span class="meta-label">Turn</span><span class="flaps" id="turn" data-width="2"></span></span>
+        <span class="fault-badge" id="fault-badge" hidden>Faults on</span>
         <span class="meta-item"><span class="meta-label">Planner</span><span class="flaps" id="overall" data-width="8"></span></span>
         <button class="new-trip new-trip--board" type="button" data-action="new-trip">
           <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -65,6 +66,19 @@
         <button class="plan-btn" type="submit" id="send">Plan</button>
       </form>
     </main>
+
+    <aside class="side rail" aria-label="Fault injection">
+      <section class="faults" id="faults" hidden>
+        <h2 class="side-h">Fault injection</h2>
+        <div class="fault-list" id="fault-list"></div>
+        <label class="fault-rate" for="fault-rate">
+          <span>Rate per turn</span>
+          <output id="fault-rate-out" for="fault-rate"></output>
+        </label>
+        <input type="range" id="fault-rate" min="0" max="1" step="0.05">
+        <p class="side-note">Breaks parts of each turn so Arize gets errors and bad plans. Faults are tagged <span class="mono">fault-injected</span>.</p>
+      </section>
+    </aside>
   </div>
 
   <template id="empty-tpl">

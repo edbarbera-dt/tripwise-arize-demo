@@ -53,6 +53,19 @@ Open http://127.0.0.1:8000. Set `PORT` to use another port. For a chat in the te
 
 Nothing is ever booked. Never share or commit your `.env` file.
 
+## Fault injection (demo errors and bad answers)
+
+To give Arize some failures to show, switch on fault injection in the web page's sidebar (**Fault injection**:
+one switch per fault type, plus a rate). In the terminal:
+
+```bash
+.venv/bin/python plan.py --faults tool_errors,bad_data,hallucination --fault-rate 0.5 "3 days in Lisbon"
+```
+
+`FAULTS` and `FAULT_RATE` in `.env` set the default. Every injected fault is tagged `fault-injected` in Arize, with
+`fault.type` and `fault.detail` on the span. Experiments never inject faults. Details:
+[ARCHITECTURE.md](ARCHITECTURE.md#fault-injection).
+
 ## Troubleshooting
 
 - **Package install fails mentioning `arize-otel`**: you are on Python 3.15. Use 3.12 to 3.14 (see above).
