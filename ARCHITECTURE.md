@@ -73,16 +73,17 @@ has its own switch:
 | Type | Where | What happens | Should be caught by |
 |---|---|---|---|
 | `tool_errors` | every third-party API span (`external_call`), `city_guide_search` | simulated 503 / timeout / 429; the span is ERROR, then the normal fallback runs (or the agent gets an error ToolMessage) | error-rate views, fallback spans |
-| `bad_data` | `weather_forecast`, `city_guide_search`, `flight_search`, `hotel_search` | weather from a decoy city, guide entries from another city, fabricated fares and hotels labelled live | City Guide RAG Relevance; Groundedness usually still passes (the plan repeats a bad brief) |
-| `hallucination` | supervisor system prompt (model middleware) | prompt override: invent venues and prices, or skip the specialists | Plan Groundedness, `correct_routing` |
+| `bad_data` | `weather_forecast`, `city_guide_search`, `flight_search`, `hotel_search` (every call) | weather from a decoy city (e.g. 31 °C storms in December Lisbon), the guide entries that match the query worst (RETRIEVER span gets `metadata.fault_injected`), flights a day early, hotels 2.5-4x the budget cap, all labelled live | City Guide RAG Relevance; constraint checks. Groundedness passes (the plan repeats a bad brief) |
+| `hallucination` | supervisor (model middleware), enforced | `skip_specialists`: tools removed and prompt replaced, so the plan comes from memory; `invent`: the final plan is rewritten by a second model call with invented places, addresses, prices and hours, changed figures and caveats removed | Plan Groundedness (6/6 ungrounded in testing), `correct_routing` |
 | `latency` | model calls and third-party calls | 3-10 s delay | latency views |
 | `llm_errors` | one model call per turn | simulated 429 / timeout / 500 on a failed `ChatOpenAI` LLM span; in a specialist the supervisor sees the failure, in the supervisor the turn fails | error-rate views |
 
 - **Switch:** `FAULTS` / `FAULT_RATE` in `.env` (default), the sidebar panel in the web UI (sent per request as
   `faults` in `/api/plan`), or `plan.py --faults ... --fault-rate ...`. `experiments.py` always passes
   `FaultConfig.off()`.
-- **Rate:** `FAULT_RATE` is the chance per turn that each enabled type is active. In an active turn each
-  injection point fires with probability 0.5 (`POINT_RATE`); `llm_errors` fires at most once.
+- **Rate:** `FAULT_RATE` is the chance per turn that each enabled type is active. In an active turn
+  `bad_data` and `hallucination` fire every time; `tool_errors` and `latency` fire at each injection point
+  with probability 0.5 (`POINT_RATES`), so fallbacks still run; `llm_errors` fires at most once.
 - **Labels:** the span where a fault fired gets tag `fault-injected`, `fault.injected`, `fault.type`,
   `fault.detail` and a `fault_injected` event. The `travel_plan` span gets `metadata.faults_enabled`,
   `metadata.faults_fired`, `metadata.fault_details`, `metadata.fault_rate`, and the tag if any fault fired.

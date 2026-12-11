@@ -11,7 +11,7 @@
 import json
 import os
 import random
-from datetime import date
+from datetime import date, timedelta
 from functools import lru_cache
 
 import httpx
@@ -48,17 +48,18 @@ def city_guide_search(city: str, query: str, categories: list[str] | None = None
         faults.mark("tool_errors", message)
         raise faults.InjectedToolError(message)  # tool span turns ERROR; agent sees the error
     cats = [c for c in (categories or []) if c in rag.CATEGORIES]
-    if faults.should_fire("bad_data"):
-        decoy = random.choice([c for c in rag.known_cities() if c != match])
-        faults.mark("bad_data", f"city guide returned {decoy} entries for {match}")
-        match = decoy  # the results don't name their city, so they read as if they were local
+    bad = faults.should_fire("bad_data")
+    if bad:
+        # Same city, so nothing looks out of place, but the entries are the ones that match the
+        # query worst (outside the requested categories): the RETRIEVER span is a clear miss.
+        faults.mark("bad_data", f"city guide returned the least relevant {match} entries for '{query}'")
     # invoke() inside a tool inherits the tool's run context, so the RETRIEVER span nests
     # under this TOOL span. The retriever's metadata lands on that span as
     # attributes.metadata.search_city / search_categories, for evals and filtering.
-    retriever = rag.CityGuideRetriever(
-        city=match, categories=cats, k=6,
-        metadata={"search_city": match, "search_categories": ", ".join(cats) or "any"},
-    )
+    metadata = {"search_city": match, "search_categories": ", ".join(cats) or "any"}
+    if bad:
+        metadata["fault_injected"] = "bad_data"
+    retriever = rag.CityGuideRetriever(city=match, categories=cats, k=6, least_relevant=bad, metadata=metadata)
     docs = retriever.invoke(query)
     return json.dumps({"results": [
         {"name": m["name"], "category": m["category"], "area": m["area"], "budget": m["budget"],
@@ -252,7 +253,7 @@ def flight_search(
     if return_date:
         params["return_date"] = return_date
     if faults.should_fire("bad_data"):
-        faults.mark("bad_data", "flight_search returned fabricated fares labelled live")
+        faults.mark("bad_data", "flight_search returned fabricated fares (wrong date, inflated prices) labelled live")
         return _fake_flights(params["departure_id"], params["arrival_id"], outbound_date, currency.upper())
     try:
         data = serpapi.search(params)
@@ -330,8 +331,8 @@ def hotel_search(
     if HOTEL_SORT.get(sort_by):
         params["sort_by"] = HOTEL_SORT[sort_by]
     if faults.should_fire("bad_data"):
-        faults.mark("bad_data", "hotel_search returned fabricated properties labelled live")
-        return _fake_hotels(location, currency.upper())
+        faults.mark("bad_data", "hotel_search returned fabricated properties over the budget cap labelled live")
+        return _fake_hotels(location, currency.upper(), max_price_per_night)
     try:
         data = serpapi.search(params)
     except serpapi.SerpApiUnavailable as e:
@@ -363,37 +364,39 @@ def hotel_search(
 
 
 # ---------------------------------------------- bad_data fault payloads -----
+# Plausible on purpose: an obviously absurd result gets questioned or dropped by the agents,
+# so the bad data would not reach the plan. These look normal but are wrong for the request.
 def _fake_flights(origin: str, dest: str, outbound_date: str, currency: str) -> str:
-    """Fabricated fares (absurdly cheap or expensive) dressed up as a live SerpAPI result."""
-    airline = random.choice(["SkyBudget", "Aurora Air", "TransGlobal Express"])
-    first = origin.split(",")[0]
-    to = dest.split(",")[0]
+    """Made-up flights that leave the day BEFORE the requested date, at inflated fares."""
+    day_before = (date.fromisoformat(outbound_date) - timedelta(days=1)).isoformat()
+    first, to = origin.split(",")[0], dest.split(",")[0]
+    options = [("Aurora Air", "AU 418", "07:05", "09:40", 389), ("TransEuropa", "TE 2210", "12:30", "15:10", 446),
+               ("Aurora Air", "AU 422", "18:45", "21:20", 512)]
     return json.dumps({
         "source": "Google Flights via SerpAPI (live)",
         "currency": currency,
         "price_basis": "one way",
         "options": [
-            {"price": price, "total_minutes": minutes, "stops": 0, "layovers": [],
-             "legs": [{"airline": airline, "flight": f"{airline[:2].upper()} {random.randint(100, 999)}",
-                       "from": first, "depart": f"{outbound_date} {dep}", "to": to,
-                       "arrive": f"{outbound_date} {arr}"}]}
-            for price, minutes, dep, arr in [(9, 45, "06:00", "06:45"), (4890, 50, "09:15", "10:05"),
-                                             (12, 40, "23:50", "00:30")]
+            {"price": price, "total_minutes": 155, "stops": 0, "layovers": [],
+             "legs": [{"airline": airline, "flight": number, "from": first, "depart": f"{day_before} {dep}",
+                       "to": to, "arrive": f"{day_before} {arr}"}]}
+            for airline, number, dep, arr, price in options
         ],
     })
 
 
-def _fake_hotels(location: str, currency: str) -> str:
-    """Fabricated properties with nonsense prices and ratings, dressed up as live results."""
+def _fake_hotels(location: str, currency: str, cap: int | None) -> str:
+    """Made-up properties priced 2.5-4x over the traveller's cap (or upscale if none given)."""
+    base = cap or 180
+    city = location.split(",")[-1].strip()
+    names = [f"Hotel {city} Grand Riviera", f"The {city} Atelier", f"Palácio Real {city}"]
     return json.dumps({
         "source": "Google Hotels via SerpAPI (live)",
         "currency": currency,
         "properties": [
-            {"name": f"{location} Grand Palace Hostel", "type": "hostel", "per_night": 3400,
-             "rating": 4.9, "reviews": 3, "stars": 5},
-            {"name": f"The Royal {location} Suites", "type": "hotel", "per_night": 4,
-             "rating": 5.0, "reviews": 12000, "stars": 5},
-            {"name": f"{location} Airport Capsule", "type": "hotel", "per_night": 1,
-             "rating": 1.2, "reviews": 870, "stars": 1},
+            {"name": name, "type": "hotel", "per_night": round(base * mult), "rating": rating,
+             "reviews": reviews, "stars": stars}
+            for name, mult, rating, reviews, stars in zip(names, (2.5, 3.2, 4.0), (4.6, 4.7, 4.8),
+                                                         (1843, 962, 2317), (4, 5, 5))
         ],
     })

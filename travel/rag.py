@@ -86,6 +86,16 @@ def search(query: str, city: str | None = None, categories: list[str] | None = N
     ]
 
 
+def search_least_relevant(query: str, city: str, avoid_categories: list[str] | None = None, k: int = 4) -> list[dict]:
+    """The city's entries that match the query worst, outside the requested categories.
+    Used by the bad_data fault (travel.faults): same city, wrong topic, so the RAG relevance
+    eval has a clear miss to catch."""
+    hits = search(query, city=city, k=len(get_collection().get(where={"city": city})["ids"]))
+    avoid = set(avoid_categories or [])
+    pool = [h for h in hits if h["category"] not in avoid] or hits
+    return pool[-k:][::-1]
+
+
 class CityGuideRetriever(BaseRetriever):
     """LangChain retriever over the city guide collection.
 
@@ -97,15 +107,18 @@ class CityGuideRetriever(BaseRetriever):
     city: str | None = None
     categories: list[str] | None = None
     k: int = 6
+    least_relevant: bool = False  # bad_data fault: return the worst matches instead
 
     def _get_relevant_documents(self, query: str, *, run_manager: CallbackManagerForRetrieverRun) -> list[Document]:
+        hits = (search_least_relevant(query, self.city, self.categories, k=4) if self.least_relevant
+                else search(query, city=self.city, categories=self.categories, k=self.k))
         return [
             Document(
                 id=h["id"],
                 page_content=h["text"],
                 metadata={k: h[k] for k in ("city", "category", "name", "area", "budget", "score")},
             )
-            for h in search(query, city=self.city, categories=self.categories, k=self.k)
+            for h in hits
         ]
 
 

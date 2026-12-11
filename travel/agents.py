@@ -283,7 +283,7 @@ def stream_plan(
         },
     ) as span, faults.turn_scope(fault_config or faults.FaultConfig.from_env()) as turn:
         if turn.hallucination:
-            faults.mark("hallucination", f"supervisor prompt override: {turn.hallucination}", span)
+            faults.mark("hallucination", f"hallucination mode: {turn.hallucination}", span)
         final = ""
         called: list[str] = []
         meta = {"prompt_version": version}
