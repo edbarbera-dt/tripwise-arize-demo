@@ -2,9 +2,10 @@
 
 - city_guide_search: local ChromaDB RAG over curated city guides
 - weather_forecast:  Open-Meteo (free, no API key)
-- web_search:        Tavily (needs TAVILY_API_KEY; degrades gracefully without it)
-- flight_search:     SerpAPI Google Flights, falls back to Tavily (quota used up / error)
-- hotel_search:      SerpAPI Google Hotels, falls back to Tavily (quota used up / error)
+- web_search:        Tavily; without TAVILY_API_KEY (or on error) falls back to keyless DuckDuckGo,
+                     then to the LLM's own knowledge (travel.fallback)
+- flight_search:     SerpAPI Google Flights; falls back to Tavily, then travel.fallback
+- hotel_search:      SerpAPI Google Hotels; falls back to Tavily, then travel.fallback
 """
 
 import json
@@ -15,7 +16,7 @@ from functools import lru_cache
 import httpx
 from langchain_core.tools import tool
 
-from travel import rag, serpapi
+from travel import fallback, rag, serpapi
 from travel.tracing import external_call, record_output
 
 HTTP_TIMEOUT = 20
@@ -130,20 +131,20 @@ def weather_forecast(city: str, start_date: str | None = None, end_date: str | N
 # --------------------------------------------------------- web search -------
 @tool
 def web_search(query: str, max_results: int = 5) -> str:
-    """Search the web (Tavily) for up-to-date travel info: transport options, prices,
+    """Search the web for up-to-date travel info: transport options, prices,
     opening hours, events, flights, hotels, safety advice.
 
     Args:
         query: Search query. Include the city and dates where relevant.
         max_results: Number of results (1-8).
     """
+    query, max_results = query.strip(), max(1, min(max_results, 8))
     if not os.environ.get("TAVILY_API_KEY"):
-        return json.dumps({"error": "web search unavailable (TAVILY_API_KEY not set). "
-                                    "Answer from general knowledge and say it is unverified."})
+        return fallback.search(query, "TAVILY_API_KEY not set", max_results)
     try:
-        return _tavily_search(query.strip(), max(1, min(max_results, 8)))
-    except Exception as e:  # network / quota errors should not crash the agent
-        return json.dumps({"error": f"web search failed: {e}"})
+        return _tavily_search(query, max_results)
+    except Exception as e:  # network / quota errors must not crash the agent
+        return fallback.search(query, f"Tavily failed: {e}", max_results)
 
 
 @lru_cache(maxsize=1)
@@ -182,12 +183,13 @@ def _tavily_search(query: str, max_results: int, fallback_reason: str | None = N
 
 # ------------------------------------------------- flights + hotels ---------
 def _tavily_fallback(query: str, reason: str) -> str:
+    """SerpAPI is unavailable: try Tavily, then the keyless fallbacks."""
     if not os.environ.get("TAVILY_API_KEY"):
-        return json.dumps({"error": f"live search unavailable ({reason}; no TAVILY_API_KEY for fallback)."})
+        return fallback.search(query, f"{reason}; no TAVILY_API_KEY")
     try:
         out = json.loads(_tavily_search(query, 5, fallback_reason=reason))
     except Exception as e:
-        return json.dumps({"error": f"live search unavailable ({reason}); Tavily fallback failed: {e}"})
+        return fallback.search(query, f"{reason}; Tavily failed: {e}")
     return json.dumps({
         "source": "tavily web search (fallback)",
         "fallback_reason": reason,

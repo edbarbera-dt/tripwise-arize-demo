@@ -2,9 +2,9 @@
 
     travel_planner (supervisor)
     ├── weather_agent     -> weather_forecast (Open-Meteo)
-    ├── transport_agent   -> web_search (Tavily)
+    ├── transport_agent   -> web_search (Tavily, keyless fallback)
     ├── travel_advisor    -> city_guide_search (ChromaDB RAG), web_search
-    └── bookings_agent    -> flight_search, hotel_search (SerpAPI, Tavily fallback)
+    └── bookings_agent    -> flight_search, hotel_search (SerpAPI, then Tavily, then keyless fallback)
 
 Pattern: "agents as tools" (LangGraph supervisor). Each specialist is its own LangGraph
 agent with its own prompt and tools; the supervisor sees each one as a single tool, decides
